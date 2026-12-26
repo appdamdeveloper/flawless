@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:io';
 
+import '../files/file_hash.dart';
 import '../files/file_sink.dart';
 import '../files/transfer_progress.dart';
 import '../protocol/frame_codec.dart';
@@ -80,6 +81,7 @@ class FileDownloader {
       size = offer.size;
       report();
       await sink.create(name);
+      final hash = FileHash();
       while (received < size) {
         final chunk = await next();
         if (chunk is! FileChunk || received + chunk.data.length > size) {
@@ -87,9 +89,24 @@ class FileDownloader {
             error: _cancelled ? 'Cancelled.' : 'The transfer stopped.',
           );
         }
-        await sink.write(chunk.data);
+        final writing = sink.write(chunk.data);
+        hash.add(chunk.data);
+        await writing;
         received += chunk.data.length;
         report();
+      }
+      final digest = await next();
+      if (digest is! FileDigest) {
+        return report(
+          error: _cancelled ? 'Cancelled.' : 'The transfer stopped.',
+        );
+      }
+      if (digest.digest != hash.close()) {
+        report(error: 'The file arrived damaged. Send it again.');
+        write(const FileResult(false));
+        await socket.flush();
+        await replies.moveNext().timeout(const Duration(seconds: 5));
+        return;
       }
       name = await sink.finish();
       saved = true;

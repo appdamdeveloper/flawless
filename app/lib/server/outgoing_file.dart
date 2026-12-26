@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:io';
 
+import '../files/file_hash.dart';
 import '../files/file_source.dart';
 import '../files/transfer_progress.dart';
 import '../protocol/frame_codec.dart';
@@ -49,6 +50,7 @@ class OutgoingFile {
       socket.add(
         FileOffer(name: source.name, size: source.size).toFrame().encode(),
       );
+      final hash = FileHash();
       while (_sent < source.size && !_answer.isCompleted) {
         final chunk = await source.read(chunkSize);
         if (chunk.isEmpty) {
@@ -57,10 +59,15 @@ class OutgoingFile {
         }
         if (_answer.isCompleted) break;
         socket.add(FileChunk(chunk).toFrame().encode());
+        // Hashed while the chunk is on its way.
+        hash.add(chunk);
         // Waiting here keeps only one chunk in memory.
         await socket.flush().timeout(_timeout);
         _sent += chunk.length;
         _report();
+      }
+      if (error == null && !_answer.isCompleted) {
+        socket.add(FileDigest(hash.close()).toFrame().encode());
       }
       if (error == null && !await _answer.future.timeout(_timeout)) {
         error = 'The phone could not save the file.';

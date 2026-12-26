@@ -35,6 +35,7 @@ sealed class Message {
       FileResult.typeId => FileResult(_field<bool>(m, 'ok')),
       FileReady.typeId => FileReady(_field<int>(m, 'id')),
       FileRequest.typeId => FileRequest(_field<int>(m, 'id')),
+      FileDigest.typeId => FileDigest(_field<String>(m, 'sha256')),
       _ => throw ProtocolException('unknown type: ${frame.type}'),
     };
   }
@@ -188,4 +189,15 @@ class FileRequest extends Message {
 
   @override
   Frame toFrame() => Frame(typeId, {'id': id});
+}
+
+/// Files channel, after the last chunk: the SHA-256 of the whole file (hex).
+class FileDigest extends Message {
+  const FileDigest(this.digest);
+
+  static const int typeId = 12;
+  final String digest;
+
+  @override
+  Frame toFrame() => Frame(typeId, {'sha256': digest});
 }

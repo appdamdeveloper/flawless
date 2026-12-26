@@ -15,7 +15,7 @@ class TransferTile extends StatelessWidget {
         '${(p.size / 1e6).toStringAsFixed(1)} MB';
     final speed = '${p.speed.toStringAsFixed(1)} MB/s';
     final status = p.error ??
-        (p.done ? 'Done · $moved · $speed' : '$moved · $speed');
+        (p.done ? 'Done · Verified · $moved · $speed' : '$moved · $speed');
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [

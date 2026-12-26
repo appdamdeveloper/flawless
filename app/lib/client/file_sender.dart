@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:io';
 
+import '../files/file_hash.dart';
 import '../files/file_source.dart';
 import '../files/transfer_progress.dart';
 import '../protocol/frame_codec.dart';
@@ -81,16 +82,20 @@ class FileSender {
       });
       answer.then((_) {}, onError: (Object _) {});
 
+      final hash = FileHash();
       while (sent < source.size && !answered && !_cancelled) {
         final chunk = await source.read(chunkSize);
         if (chunk.isEmpty) return report(error: 'Cannot read the whole file.');
         write(FileChunk(chunk));
+        // Hashed while the chunk is on its way.
+        hash.add(chunk);
         // Waiting here keeps only one chunk in memory.
         await socket.flush().timeout(_timeout);
         sent += chunk.length;
         report();
       }
       if (_cancelled) return report(error: 'Cancelled.');
+      if (!answered) write(FileDigest(hash.close()));
 
       final reply = await answer.timeout(_timeout);
       if (reply is FileResult && reply.ok) return report(done: true);

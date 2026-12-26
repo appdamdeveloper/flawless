@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import '../files/file_hash.dart';
 import '../files/transfer_progress.dart';
 import '../protocol/frame_codec.dart';
 import '../protocol/messages.dart';
@@ -12,6 +13,7 @@ class FileReceiver {
   final void Function(TransferProgress progress)? onProgress;
 
   final _watch = Stopwatch();
+  final _hash = FileHash();
   String _name = '';
   List<String> _parts = const ['file'];
 
@@ -61,29 +63,40 @@ class FileReceiver {
         if (_bytes + message.data.length > _size) {
           throw const ProtocolException('more data than offered');
         }
-        await _file!.writeFrom(message.data);
+        final writing = _file!.writeFrom(message.data);
+        _hash.add(message.data);
+        await writing;
         _bytes += message.data.length;
         _report();
+      } else if (message is FileDigest && _file != null && _bytes == _size) {
+        return await _save(message.digest);
       } else {
         throw const ProtocolException('unexpected message');
       }
-      if (_bytes < _size) return null;
-
-      await _file!.close();
-      _file = null;
-      final saved = _freeFile(_parts.last);
-      await _part!.rename(saved.path);
-      _name = [
-        ..._parts.take(_parts.length - 1),
-        saved.uri.pathSegments.last,
-      ].join('/');
-      _finished = true;
-      _report(done: true);
-      return const FileResult(true);
+      return null;
     } on FileSystemException {
       await _fail('Cannot save the file. Check the free disk space.');
       return const FileResult(false);
     }
+  }
+
+  /// Keeps the file only if it is the same as the one that was sent.
+  Future<FileResult> _save(String digest) async {
+    if (digest != _hash.close()) {
+      await _fail('The file arrived damaged. Send it again.');
+      return const FileResult(false);
+    }
+    await _file!.close();
+    _file = null;
+    final saved = _freeFile(_parts.last);
+    await _part!.rename(saved.path);
+    _name = [
+      ..._parts.take(_parts.length - 1),
+      saved.uri.pathSegments.last,
+    ].join('/');
+    _finished = true;
+    _report(done: true);
+    return const FileResult(true);
   }
 
   Future<void> _fail(String error) async {
