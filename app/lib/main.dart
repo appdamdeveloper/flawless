@@ -21,7 +21,7 @@ class FlawlessApp extends StatelessWidget {
       home: Platform.isWindows
           ? const ServerPage()
           : const Scaffold(
-              body: Center(child: Text('Flawless — مسح QR في المرحلة 6')),
+              body: Center(child: Text('Flawless — QR scanning comes in step 6')),
             ),
     );
   }
