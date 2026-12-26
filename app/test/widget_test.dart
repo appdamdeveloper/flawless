@@ -6,7 +6,7 @@ import 'package:material_ui/material_ui.dart';
 void main() {
   testWidgets('shows the pairing details', (tester) async {
     await tester.pumpWidget(
-      const MaterialApp(
+      MaterialApp(
         home: Scaffold(
           body: SingleChildScrollView(
             child: PairingView(
@@ -14,6 +14,7 @@ void main() {
                 ips: ['192.168.137.1'],
                 port: 45454,
                 token: 'abc',
+                fingerprint: 'ab' * 32,
               ),
             ),
           ),

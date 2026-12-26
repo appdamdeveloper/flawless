@@ -7,17 +7,23 @@ class PairingInfo {
     required this.ips,
     required this.port,
     required this.token,
-    this.fingerprint = '', // filled when TLS is added (step 7)
+    required this.fingerprint,
   });
 
   final List<String> ips;
   final int port;
   final String token;
+
+  /// SHA-256 of the desktop certificate, as hex.
   final String fingerprint;
 
-  String encode() => jsonEncode(
-        {'v': 1, 'ips': ips, 'port': port, 'fp': fingerprint, 'token': token},
-      );
+  String encode() => jsonEncode({
+    'v': 1,
+    'ips': ips,
+    'port': port,
+    'fp': fingerprint,
+    'token': token,
+  });
 
   /// Returns null if [text] is not a Flawless pairing code.
   static PairingInfo? decode(String text) {
@@ -29,7 +35,11 @@ class PairingInfo {
             'port': final int port,
             'fp': final String fingerprint,
             'token': final String token,
-          } when port > 0 && port < 65536 && ips.every((ip) => ip is String)) {
+          }
+          when port > 0 &&
+              port < 65536 &&
+              fingerprint.length == 64 &&
+              ips.every((ip) => ip is String)) {
         return PairingInfo(
           ips: ips.cast<String>(),
           port: port,

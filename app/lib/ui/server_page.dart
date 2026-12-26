@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:material_ui/material_ui.dart';
 
+import '../security/server_certificate.dart';
 import '../server/desktop_server.dart';
 import '../server/pairing.dart';
 import 'pairing_view.dart';
@@ -15,6 +16,7 @@ class ServerPage extends StatefulWidget {
 
 class _ServerPageState extends State<ServerPage> {
   final String _token = newToken();
+  final _certificate = ServerCertificate.generate();
   late final DesktopServer _server;
   List<String> _ips = [];
   List<String> _clients = [];
@@ -27,6 +29,7 @@ class _ServerPageState extends State<ServerPage> {
     _server = DesktopServer(
       token: _token,
       deviceName: Platform.localHostname,
+      certificate: _certificate,
       onClientsChanged: (names) {
         if (mounted) setState(() => _clients = names);
       },
@@ -77,10 +80,17 @@ class _ServerPageState extends State<ServerPage> {
               else if (port == null)
                 const CircularProgressIndicator()
               else if (_ips.isEmpty)
-                const Text('No network. Connect to the hotspot, then press refresh.')
+                const Text(
+                  'No network. Connect to the hotspot, then press refresh.',
+                )
               else
                 PairingView(
-                  info: PairingInfo(ips: _ips, port: port, token: _token),
+                  info: PairingInfo(
+                    ips: _ips,
+                    port: port,
+                    token: _token,
+                    fingerprint: _certificate.fingerprint,
+                  ),
                 ),
               const SizedBox(height: 16),
               Text(

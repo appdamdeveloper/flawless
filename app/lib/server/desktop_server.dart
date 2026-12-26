@@ -3,11 +3,13 @@ import 'dart:io';
 
 import '../protocol/frame_codec.dart';
 import '../protocol/messages.dart';
+import '../security/server_certificate.dart';
 
 class DesktopServer {
   DesktopServer({
     required this.token,
     required this.deviceName,
+    required this.certificate,
     this.onClientsChanged,
   });
 
@@ -15,24 +17,35 @@ class DesktopServer {
 
   final String token;
   final String deviceName;
+  final ServerCertificate certificate;
   final void Function(List<String> names)? onClientsChanged;
 
-  ServerSocket? _server;
+  SecureServerSocket? _server;
   final _sockets = <Socket>{};
   final _clients = <Socket, String>{};
   bool _stopped = false;
 
   /// Returns the port that is really used.
   Future<int> start({int port = defaultPort}) async {
-    ServerSocket server;
+    final context = certificate.context();
+    SecureServerSocket server;
     try {
-      server = await ServerSocket.bind(InternetAddress.anyIPv4, port);
+      server = await SecureServerSocket.bind(
+        InternetAddress.anyIPv4,
+        port,
+        context,
+      );
     } on SocketException {
       // The port is busy: let the system choose one.
-      server = await ServerSocket.bind(InternetAddress.anyIPv4, 0);
+      server = await SecureServerSocket.bind(
+        InternetAddress.anyIPv4,
+        0,
+        context,
+      );
     }
     _server = server;
-    server.listen(_handle);
+    // A failed TLS handshake arrives here as an error; keep listening.
+    server.listen(_handle, onError: (Object _) {});
     return server.port;
   }
 

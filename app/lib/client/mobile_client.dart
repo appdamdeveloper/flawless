@@ -3,6 +3,7 @@ import 'dart:io';
 
 import '../protocol/frame_codec.dart';
 import '../protocol/messages.dart';
+import '../security/fingerprint.dart';
 import '../server/pairing.dart';
 
 class ConnectException implements Exception {
@@ -36,11 +37,18 @@ class MobileConnection {
     required String deviceName,
     Duration timeout = const Duration(seconds: 4),
   }) async {
+    var insecure = false;
     for (final ip in info.ips) {
       final Socket socket;
       try {
-        socket = await Socket.connect(ip, info.port, timeout: timeout);
+        socket = await _secureConnect(ip, info, timeout);
+      } on TlsException {
+        // Another machine, or an old code: its certificate does not match.
+        insecure = true;
+        continue;
       } on SocketException {
+        continue;
+      } on TimeoutException {
         continue;
       }
       final connection = MobileConnection._(socket);
@@ -54,10 +62,48 @@ class MobileConnection {
         connection.close();
       }
     }
+    if (insecure) {
+      throw const ConnectException(
+        'Secure connection failed. Scan the code on the screen again, and '
+        'make sure both apps are up to date.',
+      );
+    }
     throw const ConnectException(
       'Cannot reach the computer. Check that both devices are on the same '
       'hotspot and that Windows Firewall allows Flawless.',
     );
+  }
+
+  /// Connects with TLS and accepts only the certificate named in the QR code.
+  static Future<SecureSocket> _secureConnect(
+    String ip,
+    PairingInfo info,
+    Duration timeout,
+  ) async {
+    bool matches(X509Certificate certificate) =>
+        certificateFingerprint(certificate.der) == info.fingerprint;
+
+    final attempt = SecureSocket.connect(
+      ip,
+      info.port,
+      // No trusted roots: every certificate goes through [matches].
+      context: SecurityContext(withTrustedRoots: false),
+      onBadCertificate: matches,
+      timeout: timeout,
+    );
+    final SecureSocket socket;
+    try {
+      socket = await attempt.timeout(timeout);
+    } on TimeoutException {
+      attempt.then((late) => late.destroy(), onError: (Object _) {});
+      rethrow;
+    }
+    final certificate = socket.peerCertificate;
+    if (certificate == null || !matches(certificate)) {
+      socket.destroy();
+      throw const HandshakeException('wrong certificate');
+    }
+    return socket;
   }
 
   Future<void> _greet(String token, String deviceName) {
@@ -82,11 +128,13 @@ class MobileConnection {
               serverName = message.deviceName;
               welcome.complete();
             } else if (message is Reject) {
-              welcome.completeError(ConnectException(
-                message.reason == 'token'
-                    ? 'This code is old. Scan the code on the screen again.'
-                    : 'Update both apps to the same version.',
-              ));
+              welcome.completeError(
+                ConnectException(
+                  message.reason == 'token'
+                      ? 'This code is old. Scan the code on the screen again.'
+                      : 'Update both apps to the same version.',
+                ),
+              );
             }
           }
         } on ProtocolException {
