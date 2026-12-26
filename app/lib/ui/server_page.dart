@@ -11,6 +11,7 @@ import '../server/outbox.dart';
 import '../server/pairing.dart';
 import '../server/settings.dart';
 import 'pairing_view.dart';
+import 'send_to_phone.dart';
 import 'text_box.dart';
 import 'transfer_tile.dart';
 
@@ -90,22 +91,18 @@ class _ServerPageState extends State<ServerPage> {
     if (picked.isNotEmpty && mounted) _queue([for (final f in picked) f.path]);
   }
 
+  Future<void> _sendFolder() async {
+    final path = await getDirectoryPath();
+    if (path != null && mounted) _queue([path]);
+  }
+
   void _queue(List<String> paths) {
     if (_clients.isEmpty) return _say('Connect the phone first.');
     _outbox.add(paths);
   }
 
   void _dropped(DropDoneDetails details) {
-    final paths = <String>[];
-    var folders = false;
-    for (final item in details.files) {
-      if (FileSystemEntity.isDirectorySync(item.path)) {
-        folders = true;
-      } else {
-        paths.add(item.path);
-      }
-    }
-    if (folders) _say('Folders are not supported yet. Drop files only.');
+    final paths = [for (final item in details.files) item.path];
     if (paths.isNotEmpty) _queue(paths);
   }
 
@@ -195,15 +192,12 @@ class _ServerPageState extends State<ServerPage> {
                     const SizedBox(height: 16),
                     _statusLine(),
                     const SizedBox(height: 16),
-                    FilledButton.icon(
-                      onPressed: _clients.isEmpty ? null : _sendFiles,
-                      icon: const Icon(Icons.send_to_mobile),
-                      label: const Text('Send files to phone'),
+                    SendToPhone(
+                      enabled: _clients.isNotEmpty,
+                      waiting: _outbox.waiting,
+                      onFiles: _sendFiles,
+                      onFolder: _sendFolder,
                     ),
-                    const SizedBox(height: 4),
-                    const Text('Or drag files onto this window.'),
-                    if (_outbox.waiting > 0)
-                      Text('Waiting: ${_outbox.waiting}'),
                     TextButton.icon(
                       onPressed: _chooseFolder,
                       icon: const Icon(Icons.folder_open),
@@ -216,7 +210,7 @@ class _ServerPageState extends State<ServerPage> {
                     if (_sent case final sent?) ...[
                       const SizedBox(height: 16),
                       TransferTile(progress: sent),
-                      if (!sent.finished)
+                      if (_outbox.busy)
                         TextButton(
                           onPressed: _outbox.cancel,
                           child: const Text('Cancel all'),

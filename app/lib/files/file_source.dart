@@ -13,9 +13,12 @@ abstract class FileSource {
 
 /// A file chosen in the picker, not opened yet.
 class PickedInfo {
-  const PickedInfo(this.uri);
+  const PickedInfo(this.uri, [this.path]);
 
   final String uri;
+
+  /// "folder/sub/name" for a file inside a chosen folder, else null.
+  final String? path;
 }
 
 /// A file picked with the Android file picker (see MainActivity.kt).
@@ -40,13 +43,29 @@ class PickedFile implements FileSource {
     ];
   }
 
+  /// Lets the user choose a folder and returns every file inside it.
+  /// Returns null if nothing is chosen.
+  static Future<List<PickedInfo>?> chooseFolder() async {
+    final list = await _channel.invokeListMethod<Map<Object?, Object?>>(
+      'pickFolder',
+    );
+    if (list == null) return null;
+    return [
+      for (final info in list)
+        PickedInfo(info['uri']! as String, info['path']! as String),
+    ];
+  }
+
   /// Opens one chosen file. Only one can be open at a time.
   static Future<PickedFile> open(PickedInfo chosen) async {
     final info = await _channel.invokeMapMethod<String, Object?>(
       'open',
       chosen.uri,
     );
-    return PickedFile._(info!['name']! as String, info['size']! as int);
+    return PickedFile._(
+      chosen.path ?? info!['name']! as String,
+      info!['size']! as int,
+    );
   }
 
   @override

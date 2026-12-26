@@ -7,7 +7,7 @@ import '../files/file_source.dart';
 import '../files/transfer_progress.dart';
 import 'transfer_tile.dart';
 
-/// The "Send file" button on the phone, with the progress of the transfer.
+/// The send buttons on the phone, with the progress of the transfer.
 class SendPanel extends StatefulWidget {
   const SendPanel({super.key, required this.session});
 
@@ -21,23 +21,39 @@ class _SendPanelState extends State<SendPanel> {
   FileSender? _sender;
   TransferProgress? _progress;
   bool _busy = false;
+
+  /// True from the first file to the last one.
+  bool _sending = false;
   bool _cancelled = false;
   String _count = '';
 
-  Future<void> _send() async {
+  Future<void> _send({bool folder = false}) async {
     setState(() => _busy = true);
     _cancelled = false;
     try {
-      final chosen = await PickedFile.choose();
+      final chosen = folder
+          ? await PickedFile.chooseFolder()
+          : await PickedFile.choose();
+      if (!mounted || chosen == null) return;
+      if (chosen.isEmpty) {
+        if (folder) _say('This folder has no files.');
+        return;
+      }
+      setState(() => _sending = true);
       for (var i = 0; i < chosen.length; i++) {
         if (!mounted || _cancelled) break;
         setState(() => _count = '${i + 1} of ${chosen.length}');
         if (!await _sendOne(chosen[i])) break;
       }
     } on PlatformException {
-      if (mounted) _say('Cannot open this file.');
+      if (mounted) _say(folder ? 'Cannot read this folder.' : 'Cannot open this file.');
     } finally {
-      if (mounted) setState(() => _busy = false);
+      if (mounted) {
+        setState(() {
+          _busy = false;
+          _sending = false;
+        });
+      }
     }
   }
 
@@ -48,6 +64,10 @@ class _SendPanelState extends State<SendPanel> {
       await file.close();
       if (mounted) _say('A file with no known size was skipped.');
       return mounted;
+    }
+    if (_cancelled) {
+      await file.close();
+      return false;
     }
     final connection = widget.session.connection;
     // While the picker is open the link can drop for a moment.
@@ -78,7 +98,6 @@ class _SendPanelState extends State<SendPanel> {
   @override
   Widget build(BuildContext context) {
     final progress = _progress;
-    final sending = _busy && progress != null && !progress.finished;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -87,7 +106,7 @@ class _SendPanelState extends State<SendPanel> {
           TransferTile(progress: progress),
           const SizedBox(height: 8),
         ],
-        if (sending)
+        if (_sending)
           OutlinedButton(
             onPressed: () {
               _cancelled = true;
@@ -96,10 +115,24 @@ class _SendPanelState extends State<SendPanel> {
             child: const Text('Cancel all'),
           )
         else
-          FilledButton.icon(
-            onPressed: _busy ? null : _send,
-            icon: const Icon(Icons.upload_file),
-            label: const Text('Send files'),
+          Row(
+            children: [
+              Expanded(
+                child: FilledButton.icon(
+                  onPressed: _busy ? null : _send,
+                  icon: const Icon(Icons.upload_file),
+                  label: const Text('Send files'),
+                ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: FilledButton.icon(
+                  onPressed: _busy ? null : () => _send(folder: true),
+                  icon: const Icon(Icons.drive_folder_upload),
+                  label: const Text('Send folder'),
+                ),
+              ),
+            ],
           ),
       ],
     );

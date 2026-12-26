@@ -1,7 +1,7 @@
 # Flawless — التقدّم (يتحدّث آخر كل مرحلة)
 
-- المرحلة الحالية: 11ب اتسلّمت ومستنية تأكيد التجربة (11أ نجحت)
-- الباقي من 11: 11ج = نقل الفولدرات بنفس تقسيمها في الاتجاهين (اختيار وسحب)
+- المرحلة الحالية: 11ج اتسلّمت ومستنية تأكيد التجربة (11ب نجحت)
+- بعد نجاح 11ج: المرحلة 12 (اتصالات متوازية، قياس السرعة، استكمال، SHA-256)
 - إجمالي المراحل بقى 20 (اتدمج الباقي، التفاصيل في HANDOFF.md)
 - المراحل المكتملة: 1، 2، 3، 4، 5، 6، 7، 8، 9، 10
 - نظام اللابتوب: Windows
@@ -106,3 +106,14 @@
 - الموبايل بيرتب الملفات الجاية في طابور (receive_panel.dart)
 - مكتبة desktop_drop 0.8.3
 - app/test/outbox_test.dart
+
+## المرحلة 11ج
+- اسم الملف في FileOffer بقى ممكن يكون مسار نسبي بـ "/" (Trip/Day 1/a.jpg)؛ لازم النسختين يتحدّثوا مع بعض
+- app/lib/server/folder_files.dart: listFiles و LocalFile
+- Outbox.add بياخد ملفات وفولدرات، ولو ملف فشل بيلغي الباقي (sendFile بيرجع bool)
+- file_receiver.dart: safeParts
+- app/lib/ui/send_to_phone.dart: أزرار الإرسال على الديسكتوب
+- PickedFile.chooseFolder() و FolderFiles.kt (ACTION_OPEN_DOCUMENT_TREE)
+- الفولدرات الفاضية مش بتتنقل، ولو الفولدر موجود بيتدمج من غير استبدال ملفات
+- app/test/folder_test.dart
+- إصلاح: APK 11ب ما اتبناش (desktop_drop من غير compileSdk)؛ الحل في app/android/build.gradle.kts، ومستني تأكيد البناء

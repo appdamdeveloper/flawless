@@ -15,10 +15,14 @@ class DiskFile implements FileSource {
 
   final RandomAccessFile _file;
 
-  static Future<DiskFile> open(String path) async {
+  /// [name] can include folders. The default is the file name only.
+  static Future<DiskFile> open(String path, {String? name}) async {
     final file = await File(path).open();
-    final name = path.split(RegExp(r'[/\\]')).last;
-    return DiskFile._(name, await file.length(), file);
+    return DiskFile._(
+      name ?? path.split(RegExp(r'[/\\]')).last,
+      await file.length(),
+      file,
+    );
   }
 
   @override

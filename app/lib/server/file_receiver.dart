@@ -13,6 +13,10 @@ class FileReceiver {
 
   final _watch = Stopwatch();
   String _name = '';
+  List<String> _parts = const ['file'];
+
+  /// The receive folder, or a folder inside it.
+  late Directory _target;
   int _size = 0;
   int _bytes = 0;
   File? _part;
@@ -40,11 +44,16 @@ class FileReceiver {
     try {
       if (message is FileOffer && !_offered) {
         _offered = true;
-        _name = safeName(message.name);
+        _parts = safeParts(message.name);
+        _name = _parts.join('/');
         _size = message.size;
         _watch.start();
-        await folder.create(recursive: true);
-        final part = _freeFile('$_name.part');
+        _target = Directory(
+          [folder.path, ..._parts.take(_parts.length - 1)]
+              .join(Platform.pathSeparator),
+        );
+        await _target.create(recursive: true);
+        final part = _freeFile('${_parts.last}.part');
         _part = part;
         _file = await part.open(mode: FileMode.write);
         _report();
@@ -62,9 +71,12 @@ class FileReceiver {
 
       await _file!.close();
       _file = null;
-      final saved = _freeFile(_name);
+      final saved = _freeFile(_parts.last);
       await _part!.rename(saved.path);
-      _name = saved.uri.pathSegments.last;
+      _name = [
+        ..._parts.take(_parts.length - 1),
+        saved.uri.pathSegments.last,
+      ].join('/');
       _finished = true;
       _report(done: true);
       return const FileResult(true);
@@ -102,14 +114,24 @@ class FileReceiver {
     final dot = name.lastIndexOf('.');
     final base = dot > 0 ? name.substring(0, dot) : name;
     final extension = dot > 0 ? name.substring(dot) : '';
-    var file = File('${folder.path}${Platform.pathSeparator}$name');
+    var file = File('${_target.path}${Platform.pathSeparator}$name');
     for (var i = 1; file.existsSync(); i++) {
       file = File(
-        '${folder.path}${Platform.pathSeparator}$base ($i)$extension',
+        '${_target.path}${Platform.pathSeparator}$base ($i)$extension',
       );
     }
     return file;
   }
+}
+
+/// Splits "folder/sub/file" and makes every part safe, so the file always
+/// stays inside the receive folder.
+List<String> safeParts(String path) {
+  final parts = [
+    for (final part in path.split('/'))
+      if (part.isNotEmpty) safeName(part),
+  ];
+  return parts.isEmpty ? ['file'] : parts;
 }
 
 /// Removes what Windows does not allow, including any folder part.

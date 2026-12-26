@@ -17,6 +17,7 @@ import java.io.OutputStream
 import java.util.concurrent.Executors
 
 private const val PICK_FILE = 1001
+private const val PICK_FOLDER = 1002
 
 class MainActivity : FlutterActivity() {
     // Files are read here, away from the UI thread.
@@ -35,6 +36,7 @@ class MainActivity : FlutterActivity() {
             .setMethodCallHandler { call, result ->
                 when (call.method) {
                     "pick" -> pick(result)
+                    "pickFolder" -> pickFolder(result)
                     "open" -> {
                         val uri = Uri.parse(call.arguments as String)
                         background(result) { open(uri) }
@@ -79,7 +81,27 @@ class MainActivity : FlutterActivity() {
         startActivityForResult(intent, PICK_FILE)
     }
 
+    private fun pickFolder(result: MethodChannel.Result) {
+        if (picking != null) {
+            result.error("busy", "The file picker is already open", null)
+            return
+        }
+        picking = result
+        startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT_TREE), PICK_FOLDER)
+    }
+
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        if (requestCode == PICK_FOLDER) {
+            val result = picking ?: return
+            picking = null
+            val tree = data?.data
+            if (resultCode != Activity.RESULT_OK || tree == null) {
+                result.success(null)
+            } else {
+                background(result) { listFolder(contentResolver, tree) }
+            }
+            return
+        }
         if (requestCode != PICK_FILE) {
             super.onActivityResult(requestCode, resultCode, data)
             return
@@ -132,15 +154,19 @@ class MainActivity : FlutterActivity() {
 
     private fun create(name: String): Any? {
         discard()
-        val safe = name.replace(Regex("[\\\\/:*?\"<>|\\x00-\\x1f]"), "_")
-            .trimStart('.')
-            .ifEmpty { "file" }
+        // "folder/sub/file": every part is cleaned on its own.
+        val parts = name.split('/')
+            .filter { it.isNotEmpty() }
+            .map { clean(it) }
+            .ifEmpty { listOf("file") }
+        val safe = parts.last()
+        val sub = parts.dropLast(1).joinToString("") { "/$it" }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             val values = ContentValues().apply {
                 put(MediaStore.Downloads.DISPLAY_NAME, safe)
                 put(
                     MediaStore.Downloads.RELATIVE_PATH,
-                    Environment.DIRECTORY_DOWNLOADS + "/Flawless",
+                    Environment.DIRECTORY_DOWNLOADS + "/Flawless" + sub,
                 )
                 put(MediaStore.Downloads.IS_PENDING, 1)
             }
@@ -152,7 +178,9 @@ class MainActivity : FlutterActivity() {
             output = contentResolver.openOutputStream(uri)!!
         } else {
             // No storage permission: the app's own download folder.
-            val folder = getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS)!!
+            val downloads = getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS)!!
+            val folder = File(downloads, sub.removePrefix("/"))
+            folder.mkdirs()
             var file = File(folder, safe)
             var i = 1
             while (file.exists()) file = File(folder, "($i) $safe").also { i++ }
@@ -161,6 +189,11 @@ class MainActivity : FlutterActivity() {
         }
         return null
     }
+
+    private fun clean(part: String): String =
+        part.replace(Regex("[\\\\/:*?\"<>|\\x00-\\x1f]"), "_")
+            .trimStart('.')
+            .ifEmpty { "file" }
 
     private fun finishSaving(): String {
         output!!.close()

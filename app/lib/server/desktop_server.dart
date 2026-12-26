@@ -77,18 +77,20 @@ class DesktopServer {
   }
 
   /// Offers [source] to the first connected phone, one file at a time.
-  /// Completes when the transfer ends.
-  Future<void> sendFile(
+  /// Completes when the transfer ends. Returns true if the phone saved it.
+  Future<bool> sendFile(
     FileSource source, {
     Duration wait = const Duration(seconds: 15),
   }) async {
     if (_outgoing != null || _clients.isEmpty || _stopped) {
       await source.close();
-      return;
+      return false;
     }
+    var saved = false;
     final file = _outgoing = OutgoingFile(
       source,
       onProgress: (progress) {
+        saved = progress.done;
         if (!_stopped) onOutgoing?.call(progress);
       },
     );
@@ -99,6 +101,7 @@ class DesktopServer {
     await file.done;
     timer.cancel();
     _outgoing = null;
+    return saved;
   }
 
   void cancelSend() => _outgoing?.stop('Cancelled.');
