@@ -1,0 +1,66 @@
+import 'package:material_ui/material_ui.dart';
+import 'package:qr/qr.dart';
+
+import '../server/pairing.dart';
+
+class PairingView extends StatelessWidget {
+  const PairingView({super.key, required this.info});
+
+  final PairingInfo info;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        const Text('امسح الكود من الموبايل'),
+        const SizedBox(height: 16),
+        Container(
+          color: Colors.white,
+          padding: const EdgeInsets.all(20),
+          child: CustomPaint(
+            size: const Size.square(260),
+            painter: _QrPainter(info.encode()),
+          ),
+        ),
+        const SizedBox(height: 16),
+        SelectableText('IP: ${info.ips.join(' , ')}'),
+        SelectableText('Port: ${info.port}'),
+        SelectableText('Code: ${info.token}'),
+      ],
+    );
+  }
+}
+
+class _QrPainter extends CustomPainter {
+  _QrPainter(this.data);
+
+  final String data;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final image = QrImage(
+      QrCode(
+        payload: QrPayload.fromString(data),
+        errorCorrectLevel: QrErrorCorrectLevel.low,
+      ),
+    );
+    final cell = size.width / image.moduleCount;
+    final paint = Paint()
+      ..color = Colors.black
+      ..isAntiAlias = false;
+    for (var row = 0; row < image.moduleCount; row++) {
+      for (var col = 0; col < image.moduleCount; col++) {
+        if (image.isDark(row, col)) {
+          canvas.drawRect(
+            Rect.fromLTWH(col * cell, row * cell, cell + 0.3, cell + 0.3),
+            paint,
+          );
+        }
+      }
+    }
+  }
+
+  @override
+  bool shouldRepaint(_QrPainter old) => old.data != data;
+}
