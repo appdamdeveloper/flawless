@@ -1,9 +1,9 @@
 # Flawless — التقدّم (يتحدّث آخر كل مرحلة)
 
-- المرحلة الحالية: 14ج و14د (thumbnails والسحب للابتوب) اتسلّموا ومستنيين تأكيد التجربة
-- بعد نجاحهم: 15 (لابتوب ↔ لابتوب)
+- المرحلة الحالية: 15 (لابتوب ↔ لابتوب) اتسلّمت ومستنية تأكيد التجربة
+- بعد نجاحها: 16 (التقاط الشاشة وترميز H.264)
 - إجمالي المراحل بقى 20 (اتدمج الباقي، التفاصيل في HANDOFF.md)
-- المراحل المكتملة: 1، 2، 3، 4، 5، 6، 7، 8، 9، 10، 11، 12، 13
+- المراحل المكتملة: 1، 2، 3، 4، 5، 6، 7، 8، 9، 10، 11، 12، 13، 14
 - نظام اللابتوب: Windows
 - اسم الحزمة: com.appdam.flawless
 - الريبو: appdamdeveloper/flawless (Private)
@@ -180,3 +180,15 @@
 - windows/runner/drop_folder.cpp (قناة flawless/drop): فولدر Explorer أو سطح المكتب تحت الماوس
 - من غير مكتبة جديدة: super_drag_and_drop اترفضت (مشاكل بناء أندرويد مع Gradle 9 / AGP 9)
 - شكل الماوس برة البرنامج مش بيتغير، والسحب على برامج تانية غير Explorer مش مدعوم
+
+## المرحلة 15
+- البروتوكول 8 زي ما هو؛ الـ APK القديم شغال (محتوى الـ QR ما اتغيرش)
+- app/lib/server/computer_code.dart: newServerToken و computerCode و computerPairing (الكود 20 حرف: 10 من بصمة الشهادة + 10 توكن)
+- PairingInfo.trusts(): بصمة كاملة من الـ QR أو أول 50 بت من الكود المكتوب
+- app/lib/client/computer_link.dart: ComputerLink (اللابتوب التاني كـ client)
+- app/lib/files/desktop_sink.dart: DesktopSink؛ و freeFile بقت دالة عامة في file_receiver.dart
+- app/lib/ui/connect_page.dart و connect_form.dart و status_line.dart و server_transfers.dart
+- app/test/computer_link_test.dart
+- لو موبايل ولابتوب متوصلين مع بعض، الإرسال بيروح لأول واحد اتوصل
+- للمرحلة 19: رسائل نقل الملفات لسه بتقول phone حتى لو الطرف التاني لابتوب
+- ملف unzip.yml بيعمل push بتوكن GitHub، فلازم build و test يتشغلوا يدوي بعده

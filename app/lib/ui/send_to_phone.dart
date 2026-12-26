@@ -1,6 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
-/// The send buttons on the computer.
+/// The send buttons on the computer, to a phone or another computer.
 class SendToPhone extends StatelessWidget {
   const SendToPhone({
     super.key,
@@ -26,8 +26,8 @@ class SendToPhone extends StatelessWidget {
           children: [
             FilledButton.icon(
               onPressed: enabled ? onFiles : null,
-              icon: const Icon(Icons.send_to_mobile),
-              label: const Text('Send files to phone'),
+              icon: const Icon(Icons.upload_file),
+              label: const Text('Send files'),
             ),
             FilledButton.icon(
               onPressed: enabled ? onFolder : null,

@@ -1,6 +1,8 @@
 import 'dart:convert';
 import 'dart:math';
 
+import '../security/fingerprint.dart';
+
 /// The content of the pairing QR code.
 class PairingInfo {
   const PairingInfo({
@@ -14,8 +16,15 @@ class PairingInfo {
   final int port;
   final String token;
 
-  /// SHA-256 of the desktop certificate, as hex.
+  /// SHA-256 of the desktop certificate, as hex. A typed computer code has
+  /// only the short form (see [shortFingerprint]).
   final String fingerprint;
+
+  /// Whether a certificate with this SHA-256 is the expected one.
+  bool trusts(String certificate) => fingerprint.length == 64
+      ? certificate == fingerprint
+      : fingerprint.length == shortFingerprintLength &&
+            shortFingerprint(certificate) == fingerprint;
 
   String encode() => jsonEncode({
     'v': 1,

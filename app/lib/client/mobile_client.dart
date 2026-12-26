@@ -111,8 +111,8 @@ class MobileConnection {
     }
     if (insecure) {
       throw const ConnectException(
-        'Secure connection failed. Scan the code on the screen again, and '
-        'make sure both apps are up to date.',
+        'Secure connection failed. Use the code that is on the screen now, '
+        'and make sure both apps are up to date.',
         wrongCertificate: true,
       );
     }
@@ -130,8 +130,7 @@ class MobileConnection {
     void Function() onWrongCertificate,
   ) async {
     bool matches(X509Certificate certificate) {
-      final same =
-          certificateFingerprint(certificate.der) == info.fingerprint;
+      final same = info.trusts(certificateFingerprint(certificate.der));
       if (!same) onWrongCertificate();
       return same;
     }
@@ -201,7 +200,17 @@ class MobileConnection {
                 });
               }
               if (message is ListRequest) {
-                listPhoneFolder(message).then((result) {
+                // Only a phone has storage to browse.
+                final listing = Platform.isWindows
+                    ? Future.value(
+                        ListResult(
+                          message.id,
+                          const [],
+                          'Browsing works with phones only.',
+                        ),
+                      )
+                    : listPhoneFolder(message);
+                listing.then((result) {
                   if (!_closed.isCompleted) send(result);
                 });
               }
@@ -214,7 +223,7 @@ class MobileConnection {
               welcome.completeError(
                 ConnectException(
                   message.reason == 'token'
-                      ? 'This code is old. Scan the code on the screen again.'
+                      ? 'Wrong or old code. Use the code on the screen now.'
                       : 'Update both apps to the same version.',
                   fatal: true,
                 ),

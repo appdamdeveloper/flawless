@@ -77,7 +77,7 @@ class FileReceiver {
               .join(Platform.pathSeparator),
         );
         await _target.create(recursive: true);
-        final part = _freeFile('${_parts.last}.part');
+        final part = freeFile(_target, '${_parts.last}.part');
         _part = part;
         _file = await part.open(mode: FileMode.write);
         _report();
@@ -123,7 +123,7 @@ class FileReceiver {
     }
     await _file!.close();
     _file = null;
-    final saved = _freeFile(_parts.last);
+    final saved = freeFile(_target, _parts.last);
     await _part!.rename(saved.path);
     _name = [
       ..._parts.take(_parts.length - 1),
@@ -159,20 +159,18 @@ class FileReceiver {
           error: error,
         ),
       );
+}
 
-  /// Adds (1), (2)… instead of replacing an existing file.
-  File _freeFile(String name) {
-    final dot = name.lastIndexOf('.');
-    final base = dot > 0 ? name.substring(0, dot) : name;
-    final extension = dot > 0 ? name.substring(dot) : '';
-    var file = File('${_target.path}${Platform.pathSeparator}$name');
-    for (var i = 1; file.existsSync(); i++) {
-      file = File(
-        '${_target.path}${Platform.pathSeparator}$base ($i)$extension',
-      );
-    }
-    return file;
+/// Adds (1), (2)… instead of replacing an existing file.
+File freeFile(Directory folder, String name) {
+  final dot = name.lastIndexOf('.');
+  final base = dot > 0 ? name.substring(0, dot) : name;
+  final extension = dot > 0 ? name.substring(dot) : '';
+  var file = File('${folder.path}${Platform.pathSeparator}$name');
+  for (var i = 1; file.existsSync(); i++) {
+    file = File('${folder.path}${Platform.pathSeparator}$base ($i)$extension');
   }
+  return file;
 }
 
 /// Splits "folder/sub/file" and makes every part safe, so the file always

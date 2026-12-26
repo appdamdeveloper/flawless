@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:qr/qr.dart';
 
+import '../server/computer_code.dart';
 import '../server/pairing.dart';
 
 class PairingView extends StatelessWidget {
@@ -26,7 +27,9 @@ class PairingView extends StatelessWidget {
         const SizedBox(height: 16),
         SelectableText('IP: ${info.ips.join(' , ')}'),
         SelectableText('Port: ${info.port}'),
-        SelectableText('Code: ${info.token}'),
+        SelectableText(
+          'Computer code: ${computerCode(info.token, info.fingerprint)}',
+        ),
       ],
     );
   }

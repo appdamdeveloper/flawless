@@ -6,15 +6,18 @@ import 'package:material_ui/material_ui.dart';
 
 import '../files/transfer_progress.dart';
 import '../security/server_certificate.dart';
+import '../server/computer_code.dart';
 import '../server/desktop_server.dart';
 import 'phone_files.dart';
 import '../server/outbox.dart';
 import '../server/pairing.dart';
 import '../server/settings.dart';
+import 'connect_page.dart';
 import 'pairing_view.dart';
 import 'send_to_phone.dart';
+import 'server_transfers.dart';
+import 'status_line.dart';
 import 'text_box.dart';
-import 'transfer_tile.dart';
 
 class ServerPage extends StatefulWidget {
   const ServerPage({super.key});
@@ -24,14 +27,14 @@ class ServerPage extends StatefulWidget {
 }
 
 class _ServerPageState extends State<ServerPage> {
-  final String _token = newToken();
+  final String _token = newServerToken();
   final _certificate = ServerCertificate.generate();
   late final DesktopServer _server;
   late final Outbox _outbox;
   final _settings = Settings();
   bool _dragging = false;
 
-  /// The phone files window takes the drops while it is open.
+  /// Another window takes the drops while it is open.
   bool _browsing = false;
   List<String> _ips = [];
   List<String> _clients = [];
@@ -101,7 +104,7 @@ class _ServerPageState extends State<ServerPage> {
   }
 
   void _queue(List<String> paths) {
-    if (_clients.isEmpty) return _say('Connect the phone first.');
+    if (_clients.isEmpty) return _say('Connect a device first.');
     _outbox.add(paths);
   }
 
@@ -133,16 +136,19 @@ class _ServerPageState extends State<ServerPage> {
     final (color, text) = _clients.isNotEmpty
         ? (Colors.green, 'Connected: ${_clients.join(' , ')}')
         : _hadClient
-        ? (Colors.orange, 'Phone disconnected. Waiting for it to return…')
+        ? (Colors.orange, 'Disconnected. Waiting for the device to return…')
         : (Colors.grey, 'Waiting for connection…');
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Icon(Icons.circle, size: 12, color: color),
-        const SizedBox(width: 8),
-        Flexible(child: Text(text)),
-      ],
+    return StatusLine(color: color, text: text);
+  }
+
+  Future<void> _connectToComputer() async {
+    setState(() => _browsing = true);
+    await Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => ConnectPage(folder: _server.receiveFolder),
+      ),
     );
+    if (mounted) setState(() => _browsing = false);
   }
 
   @override
@@ -152,6 +158,11 @@ class _ServerPageState extends State<ServerPage> {
       appBar: AppBar(
         title: const Text('Flawless'),
         actions: [
+          TextButton.icon(
+            onPressed: _connectToComputer,
+            icon: const Icon(Icons.computer),
+            label: const Text('Connect to a computer'),
+          ),
           IconButton(
             onPressed: () async {
               setState(() => _browsing = true);
@@ -216,32 +227,13 @@ class _ServerPageState extends State<ServerPage> {
                       onFiles: _sendFiles,
                       onFolder: _sendFolder,
                     ),
-                    TextButton.icon(
-                      onPressed: _chooseFolder,
-                      icon: const Icon(Icons.folder_open),
-                      label: const Text('Receive folder'),
+                    ServerTransfers(
+                      folder: _server.receiveFolder.path,
+                      onChooseFolder: _chooseFolder,
+                      sent: _sent,
+                      received: _transfer,
+                      onCancel: _outbox.busy ? _outbox.cancel : null,
                     ),
-                    Text(
-                      _server.receiveFolder.path,
-                      textAlign: TextAlign.center,
-                    ),
-                    if (_sent case final sent?) ...[
-                      const SizedBox(height: 16),
-                      TransferTile(progress: sent),
-                      if (_outbox.busy)
-                        TextButton(
-                          onPressed: _outbox.cancel,
-                          child: const Text('Cancel all'),
-                        ),
-                    ],
-                    if (_transfer case final transfer?) ...[
-                      const SizedBox(height: 16),
-                      TransferTile(progress: transfer),
-                      if (transfer.done)
-                        SelectableText(
-                          'Saved in: ${_server.receiveFolder.path}',
-                        ),
-                    ],
                   ],
                 ),
               ),
