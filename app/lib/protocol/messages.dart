@@ -30,11 +30,24 @@ sealed class Message {
       FileOffer.typeId => FileOffer(
           name: _field<String>(m, 'name'),
           size: _size(_field<int>(m, 'size')),
+          id: _field<String>(m, 'id'),
         ),
-      FileChunk.typeId => FileChunk(frame.data),
+      FileChunk.typeId => FileChunk(
+          frame.data,
+          _size(_field<int>(m, 'offset')),
+        ),
+      FileJoin.typeId => FileJoin(_field<String>(m, 'key')),
+      FileGo.typeId => FileGo(
+          _field<String>(m, 'key'),
+          _size(_field<int>(m, 'count')),
+        ),
       FileResult.typeId => FileResult(_field<bool>(m, 'ok')),
       FileReady.typeId => FileReady(_field<int>(m, 'id')),
-      FileRequest.typeId => FileRequest(_field<int>(m, 'id')),
+      FileRequest.typeId => FileRequest(
+          _field<int>(m, 'id'),
+          _size(_field<int>(m, 'offset')),
+        ),
+      FileResume.typeId => FileResume(_size(_field<int>(m, 'offset'))),
       FileDigest.typeId => FileDigest(_field<String>(m, 'sha256')),
       _ => throw ProtocolException('unknown type: ${frame.type}'),
     };
@@ -137,25 +150,31 @@ class TextUpdate extends Message {
 
 /// Files channel: the file that the other side is about to send.
 class FileOffer extends Message {
-  const FileOffer({required this.name, required this.size});
+  const FileOffer({required this.name, required this.size, this.id = ''});
 
   static const int typeId = 7;
   final String name;
   final int size;
 
+  /// The same on every retry of one upload, so that it can continue.
+  final String id;
+
   @override
-  Frame toFrame() => Frame(typeId, {'name': name, 'size': size});
+  Frame toFrame() => Frame(typeId, {'name': name, 'size': size, 'id': id});
 }
 
 /// The next piece of the offered file.
 class FileChunk extends Message {
-  const FileChunk(this.data);
+  const FileChunk(this.data, [this.offset = 0]);
+
+  /// Where the piece starts in the file.
+  final int offset;
 
   static const int typeId = 8;
   final Uint8List data;
 
   @override
-  Frame toFrame() => Frame(typeId, const {}, data);
+  Frame toFrame() => Frame(typeId, {'offset': offset}, data);
 }
 
 /// The receiver's answer: whether the file is saved.
@@ -180,15 +199,29 @@ class FileReady extends Message {
   Frame toFrame() => Frame(typeId, {'id': id});
 }
 
-/// Files channel, phone to computer: send me that file.
+/// Files channel, phone to computer: send me that file from [offset].
 class FileRequest extends Message {
-  const FileRequest(this.id);
+  const FileRequest(this.id, [this.offset = 0]);
 
   static const int typeId = 11;
   final int id;
 
+  /// Bytes that the phone already has.
+  final int offset;
+
   @override
-  Frame toFrame() => Frame(typeId, {'id': id});
+  Frame toFrame() => Frame(typeId, {'id': id, 'offset': offset});
+}
+
+/// Files channel, computer to phone, after FileOffer: send from [offset].
+class FileResume extends Message {
+  const FileResume(this.offset);
+
+  static const int typeId = 13;
+  final int offset;
+
+  @override
+  Frame toFrame() => Frame(typeId, {'offset': offset});
 }
 
 /// Files channel, after the last chunk: the SHA-256 of the whole file (hex).
@@ -200,4 +233,27 @@ class FileDigest extends Message {
 
   @override
   Frame toFrame() => Frame(typeId, {'sha256': digest});
+}
+
+/// First message after Welcome on an extra connection of a transfer.
+class FileJoin extends Message {
+  const FileJoin(this.key);
+
+  static const int typeId = 14;
+  final String key;
+
+  @override
+  Frame toFrame() => Frame(typeId, {'key': key});
+}
+
+/// Phone to computer on a download: [count] extra connections joined [key].
+class FileGo extends Message {
+  const FileGo(this.key, this.count);
+
+  static const int typeId = 15;
+  final String key;
+  final int count;
+
+  @override
+  Frame toFrame() => Frame(typeId, {'key': key, 'count': count});
 }

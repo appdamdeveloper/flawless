@@ -1,7 +1,7 @@
 # Flawless — التقدّم (يتحدّث آخر كل مرحلة)
 
-- المرحلة الحالية: 12أ (SHA-256) اتسلّمت ومستنية تأكيد التجربة (11ج نجحت)
-- بعد نجاح 12أ: 12ب (استكمال بعد الانقطاع)، وبعدها 12ج (4 اتصالات متوازية وقياس السرعة)
+- المرحلة الحالية: 12ج (4 اتصالات متوازية) اتسلّمت ومستنية تأكيد التجربة وأرقام السرعة
+- بعد نجاح 12ج: المرحلة 13
 - إجمالي المراحل بقى 20 (اتدمج الباقي، التفاصيل في HANDOFF.md)
 - المراحل المكتملة: 1، 2، 3، 4، 5، 6، 7، 8، 9، 10، 11
 - نظام اللابتوب: Windows
@@ -124,3 +124,18 @@
 - app/lib/files/file_hash.dart: FileHash (SHA-256 على أجزاء بالترتيب)
 - لو الهاش مختلف: الملف بيتمسح و FileResult(false)
 - app/test/hash_test.dart
+
+## المرحلة 12ب
+- protocolVersion = 3 (لازم النسختين يتحدّثوا مع بعض)
+- FileOffer فيه id (ثابت في المحاولات)، FileRequest فيه offset، ورسالة FileResume(13)
+- app/lib/files/resume.dart: stallTimeout (10ث)، defaultResumeWindow (دقيقتين)، skipSent
+- app/lib/server/uploads.dart: Uploads (الملف الناقص بيستنى الموبايل)
+- FileSource.rewind() جديدة؛ TransferProgress.waiting
+- الاستكمال طول ما التطبيقين مفتوحين بس (مش بعد قفل أي واحد فيهم)
+- app/test/resume_test.dart
+
+## المرحلة 12ج
+- protocolVersion = 4
+- FileChunk فيه offset؛ رسائل FileJoin(14) و FileGo(15)
+- الملف الأكبر من 4MB بيتوزع على 4 اتصالات؛ القراءة والكتابة والهاش لسه بالترتيب
+- app/lib/files/lanes.dart (LaneWriter, Reorder)، app/lib/client/lanes_client.dart (openLanes, Inbox)، app/lib/server/lane_room.dart

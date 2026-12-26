@@ -2,13 +2,16 @@ import 'dart:async';
 import 'dart:io';
 
 import '../files/file_source.dart';
+import '../files/resume.dart';
 import '../files/transfer_progress.dart';
 import '../protocol/frame_codec.dart';
 import '../protocol/messages.dart';
 import '../protocol/shared_text.dart';
 import '../security/server_certificate.dart';
 import 'file_receiver.dart';
+import 'lane_room.dart';
 import 'outgoing_file.dart';
+import 'uploads.dart';
 
 class DesktopServer {
   DesktopServer({
@@ -20,11 +23,17 @@ class DesktopServer {
     this.onTransfer,
     this.onOutgoing,
     Directory? receiveFolder,
+    this.resumeWindow = defaultResumeWindow,
   }) : receiveFolder = receiveFolder ?? defaultReceiveFolder() {
     text.send = _broadcast;
   }
 
   final text = SharedText();
+
+  /// How long an interrupted transfer waits for the phone.
+  final Duration resumeWindow;
+  late final _uploads = Uploads(resumeWindow);
+  final _room = LaneRoom();
 
   /// Used for the next incoming file.
   Directory receiveFolder;
@@ -89,6 +98,7 @@ class DesktopServer {
     var saved = false;
     final file = _outgoing = OutgoingFile(
       source,
+      resumeWindow: resumeWindow,
       onProgress: (progress) {
         saved = progress.done;
         if (!_stopped) onOutgoing?.call(progress);
@@ -113,6 +123,7 @@ class DesktopServer {
     for (final drop in _drops.values.toList()) {
       drop();
     }
+    await _uploads.close();
   }
 
   void _handle(Socket socket) {
@@ -123,14 +134,25 @@ class DesktopServer {
     Timer? idle;
     FileReceiver? receiver;
     OutgoingFile? sending;
+    String? uploadId;
+
+    /// Set on an extra connection of an upload.
+    String? laneOf;
+    var downloadLane = false;
     late final StreamSubscription<List<int>> subscription;
     final helloTimeout = Timer(const Duration(seconds: 10), socket.destroy);
 
     void drop() {
       helloTimeout.cancel();
       idle?.cancel();
-      receiver?.abort();
-      sending?.stop('The connection was lost.');
+      final id = uploadId;
+      if (id == null || _stopped) {
+        receiver?.abort();
+      } else {
+        _uploads.lost(id, socket);
+      }
+      sending?.lost(socket);
+      if (downloadLane) _room.leave(socket);
       _drops.remove(socket);
       socket.destroy();
       if (_clients.remove(socket) != null) _notify();
@@ -157,13 +179,26 @@ class DesktopServer {
     Future<void> receive(List<Message> messages) async {
       idle?.cancel();
       for (final message in messages) {
-        final result = await receiver!.add(message);
-        if (result != null && _drops.containsKey(socket)) {
+        // Null after a newer connection took over this upload.
+        final current = receiver;
+        if (current == null) break;
+        final result = await current.add(message);
+        if (!_drops.containsKey(socket)) break;
+        if (result != null || (message is FileOffer && current.finished)) {
           // The phone closes the connection after it reads this.
           closing = true;
-          send(result);
+          send(result ?? FileResult(current.saved));
           break;
         }
+        if (message is FileOffer) send(FileResume(current.bytes));
+      }
+      if (_drops.containsKey(socket)) watch(fileTimeout);
+    }
+
+    Future<void> feed(String id, List<FileChunk> chunks) async {
+      idle?.cancel();
+      for (final chunk in chunks) {
+        await _uploads.add(id, chunk);
       }
       if (_drops.containsKey(socket)) watch(fileTimeout);
     }
@@ -174,6 +209,7 @@ class DesktopServer {
         if (closing) return;
         if (isControl) watch();
         final fileMessages = <Message>[];
+        final laneChunks = <FileChunk>[];
         try {
           for (final frame in decoder.add(chunk)) {
             final message = Message.fromFrame(frame);
@@ -196,21 +232,70 @@ class DesktopServer {
                 receiver = FileReceiver(receiveFolder, onProgress: _transfer);
                 watch(fileTimeout);
               }
+            } else if (downloadLane) {
+              return drop();
+            } else if (laneOf != null) {
+              if (message is! FileChunk) return drop();
+              laneChunks.add(message);
             } else if (sending != null) {
-              if (message is! FileResult) return drop();
-              sending!.answer(message.ok);
+              final file = sending!;
+              if (message is FileGo) {
+                _room
+                    .take(message.key, message.count)
+                    .then((lanes) => file.go(socket, lanes));
+              } else if (message is FileResult) {
+                file.answer(message.ok);
+                return drop();
+              } else {
+                return drop();
+              }
+            } else if (message is FileJoin && receiver != null) {
+              receiver = null;
+              if (_uploads.has(message.key)) {
+                laneOf = message.key;
+              } else {
+                downloadLane = true;
+                // The transfer closes it.
+                idle?.cancel();
+                _room.join(message.key, socket);
+              }
             } else if (message is FileRequest && receiver != null) {
               // This files connection is for a download, not an upload.
               final file = _outgoing;
-              if (file == null || file.started || message.id != _fileId) {
-                return drop();
+              if (file == null ||
+                  file.finished ||
+                  message.id != _fileId ||
+                  message.offset > file.source.size) {
+                return reject('gone');
               }
               receiver = null;
               sending = file;
               // The transfer has its own time limits.
               idle?.cancel();
-              file.send(socket).whenComplete(drop);
+              file.send(socket, message.offset).then((_) {
+                // Now the phone has to answer in time.
+                if (_drops.containsKey(socket)) watch(fileTimeout);
+              });
             } else if (receiver != null) {
+              if (message is FileOffer &&
+                  uploadId == null &&
+                  message.id.isNotEmpty) {
+                uploadId = message.id;
+                receiver = _uploads.claim(
+                  message.id,
+                  receiver!,
+                  owner: socket,
+                  release: () {
+                    receiver = null;
+                    drop();
+                  },
+                  reply: (result) {
+                    if (!_drops.containsKey(socket)) return;
+                    closing = true;
+                    send(result);
+                  },
+                );
+              }
               fileMessages.add(message);
             } else if (message is Ping) {
               send(Pong(message.id));
@@ -221,6 +306,13 @@ class DesktopServer {
             }
           }
           // Stop reading until the disk is ready, to limit memory use.
+          if (laneChunks.isNotEmpty) {
+            subscription.pause(
+              feed(laneOf!, laneChunks).onError<ProtocolException>((_, _) {
+                drop();
+              }),
+            );
+          }
           if (fileMessages.isNotEmpty) {
             subscription.pause(
               receive(fileMessages).onError<ProtocolException>((_, _) {

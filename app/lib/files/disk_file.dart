@@ -29,5 +29,8 @@ class DiskFile implements FileSource {
   Future<Uint8List> read(int max) => _file.read(max);
 
   @override
+  Future<void> rewind() => _file.setPosition(0);
+
+  @override
   Future<void> close() => _file.close();
 }

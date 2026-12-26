@@ -6,6 +6,7 @@ class TransferProgress {
     required this.bytes,
     required this.elapsed,
     this.done = false,
+    this.waiting = false,
     this.error,
   });
 
@@ -16,6 +17,9 @@ class TransferProgress {
   final int bytes;
   final Duration elapsed;
   final bool done;
+
+  /// The link is down; the transfer continues when it returns.
+  final bool waiting;
   final String? error;
 
   bool get finished => done || error != null;

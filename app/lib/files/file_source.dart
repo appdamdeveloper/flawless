@@ -8,6 +8,9 @@ abstract class FileSource {
   /// Returns at most [max] bytes, and an empty list at the end.
   Future<Uint8List> read(int max);
 
+  /// The next [read] starts again from the first byte.
+  Future<void> rewind();
+
   Future<void> close();
 }
 
@@ -24,7 +27,9 @@ class PickedInfo {
 /// A file picked with the Android file picker (see MainActivity.kt).
 /// It is read from its place, without a copy in the app cache.
 class PickedFile implements FileSource {
-  PickedFile._(this.name, this.size);
+  PickedFile._(this.name, this.size, this._uri);
+
+  final String _uri;
 
   static const _channel = MethodChannel('flawless/files');
 
@@ -65,12 +70,18 @@ class PickedFile implements FileSource {
     return PickedFile._(
       chosen.path ?? info!['name']! as String,
       info!['size']! as int,
+      chosen.uri,
     );
   }
 
   @override
   Future<Uint8List> read(int max) async =>
       (await _channel.invokeMethod<Uint8List>('read', max))!;
+
+  /// Opening again closes the old stream (see MainActivity.kt).
+  @override
+  Future<void> rewind() =>
+      _channel.invokeMapMethod<String, Object?>('open', _uri);
 
   @override
   Future<void> close() => _channel.invokeMethod<void>('close');

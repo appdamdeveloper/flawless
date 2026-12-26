@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import '../files/file_hash.dart';
+import '../files/lanes.dart';
 import '../files/transfer_progress.dart';
 import '../protocol/frame_codec.dart';
 import '../protocol/messages.dart';
@@ -28,6 +29,21 @@ class FileReceiver {
 
   /// File operations must run one at a time.
   Future<void> _queue = Future.value();
+
+  bool _saved = false;
+  final _order = Reorder();
+
+  /// Can arrive before the last chunks, which use other connections.
+  String? _digest;
+
+  int get bytes => _bytes;
+  bool get finished => _finished;
+  bool get saved => _saved;
+
+  /// Shows that the transfer waits for the phone to return.
+  Future<void> pause() => _queue = _queue.then((_) {
+        if (_offered && !_finished) _report(waiting: true);
+      });
 
   /// Returns the answer for the phone when the transfer ends, else null.
   Future<FileResult?> add(Message message) {
@@ -59,17 +75,30 @@ class FileReceiver {
         _part = part;
         _file = await part.open(mode: FileMode.write);
         _report();
-      } else if (message is FileChunk && _file != null) {
-        if (_bytes + message.data.length > _size) {
-          throw const ProtocolException('more data than offered');
-        }
-        final writing = _file!.writeFrom(message.data);
-        _hash.add(message.data);
-        await writing;
-        _bytes += message.data.length;
+      } else if (message is FileOffer &&
+          safeParts(message.name).join('/') == _name &&
+          message.size == _size) {
+        // The same upload again, on a new connection.
+        _digest = null;
         _report();
-      } else if (message is FileDigest && _file != null && _bytes == _size) {
-        return await _save(message.digest);
+      } else if (message is FileResult && !message.ok) {
+        await _fail('Cancelled on the phone.');
+        return const FileResult(false);
+      } else if (message is FileChunk && _file != null) {
+        for (final data in _order.add(message.offset, message.data, _bytes)) {
+          if (_bytes + data.length > _size) {
+            throw const ProtocolException('more data than offered');
+          }
+          final writing = _file!.writeFrom(data);
+          _hash.add(data);
+          await writing;
+          _bytes += data.length;
+          _report();
+        }
+        if (_digest != null && _bytes == _size) return await _save(_digest!);
+      } else if (message is FileDigest && _file != null && _digest == null) {
+        _digest = message.digest;
+        if (_bytes == _size) return await _save(message.digest);
       } else {
         throw const ProtocolException('unexpected message');
       }
@@ -95,6 +124,7 @@ class FileReceiver {
       saved.uri.pathSegments.last,
     ].join('/');
     _finished = true;
+    _saved = true;
     _report(done: true);
     return const FileResult(true);
   }
@@ -111,13 +141,15 @@ class FileReceiver {
     _report(error: error);
   }
 
-  void _report({bool done = false, String? error}) => onProgress?.call(
+  void _report({bool done = false, bool waiting = false, String? error}) =>
+      onProgress?.call(
         TransferProgress(
           name: _name,
           size: _size,
           bytes: _bytes,
           elapsed: _watch.elapsed,
           done: done,
+          waiting: waiting,
           error: error,
         ),
       );

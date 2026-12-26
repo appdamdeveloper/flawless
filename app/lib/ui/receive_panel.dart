@@ -37,6 +37,7 @@ class _ReceivePanelState extends State<ReceivePanel> {
       session.info,
       ip: session.connection?.ip ?? session.lastIp,
       deviceName: session.deviceName,
+      currentIp: () => session.connection?.ip ?? session.lastIp,
     );
     await downloader.receive(id, DownloadFile(), (progress) {
       if (mounted) setState(() => _progress = progress);

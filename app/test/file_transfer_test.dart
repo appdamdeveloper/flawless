@@ -30,6 +30,9 @@ class MemorySource implements FileSource {
   }
 
   @override
+  Future<void> rewind() async => _offset = 0;
+
+  @override
   Future<void> close() async {}
 }
 

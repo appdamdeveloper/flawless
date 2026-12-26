@@ -75,6 +75,8 @@ class _SendPanelState extends State<SendPanel> {
       widget.session.info,
       ip: connection?.ip ?? widget.session.lastIp,
       deviceName: widget.session.deviceName,
+      currentIp: () =>
+          widget.session.connection?.ip ?? widget.session.lastIp,
     );
     var ok = false;
     await sender.send(file, (progress) {
