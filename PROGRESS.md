@@ -104,7 +104,7 @@
 - DesktopServer.receiveFolder بقى قابل للتغيير
 - PickedFile.choose() و open()؛ MainActivity.kt: pick بيرجع قايمة، و open(uri)
 - الموبايل بيرتب الملفات الجاية في طابور (receive_panel.dart)
-- مكتبة desktop_drop 0.8.3
+- مكتبة desktop_drop 0.8.4
 - app/test/outbox_test.dart
 
 ## المرحلة 11ج
@@ -116,4 +116,4 @@
 - PickedFile.chooseFolder() و FolderFiles.kt (ACTION_OPEN_DOCUMENT_TREE)
 - الفولدرات الفاضية مش بتتنقل، ولو الفولدر موجود بيتدمج من غير استبدال ملفات
 - app/test/folder_test.dart
-- إصلاح: APK 11ب ما اتبناش (desktop_drop من غير compileSdk)؛ الحل في app/android/build.gradle.kts، ومستني تأكيد البناء
+- إصلاح: APK 11ب ما اتبناش؛ desktop_drop 0.8.3 مش بتفعّل Kotlin مع android.builtInKotlin=false، فاترفعت لـ 0.8.4 (مستني تأكيد البناء)
