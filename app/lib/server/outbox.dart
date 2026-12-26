@@ -23,8 +23,9 @@ class Outbox {
   /// Files that did not start yet.
   int get waiting => _files.length;
 
-  /// Takes files and folders.
-  Future<void> add(Iterable<String> paths) async {
+  /// Takes files and folders. [into] is a folder in the phone's storage (empty
+  /// is the root); without it they go to Downloads/Flawless.
+  Future<void> add(Iterable<String> paths, {String? into}) async {
     final added = _round;
     for (final path in paths) {
       final found = await listFiles(
@@ -33,7 +34,17 @@ class Outbox {
       );
       if (added != _round) return;
       if (found.isEmpty) onError('No files in: $path');
-      _files.addAll(found);
+      // A leading "/" tells the phone the name starts at its storage root.
+      _files.addAll([
+        for (final file in found)
+          if (into == null)
+            file
+          else
+            LocalFile(
+              file.path,
+              '/${into.isEmpty ? '' : '$into/'}${file.name}',
+            ),
+      ]);
       onChanged();
     }
     if (_running) return;

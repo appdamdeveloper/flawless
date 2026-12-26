@@ -49,6 +49,16 @@ sealed class Message {
         ),
       FileResume.typeId => FileResume(_size(_field<int>(m, 'offset'))),
       FileDigest.typeId => FileDigest(_field<String>(m, 'sha256')),
+      ListRequest.typeId => ListRequest(
+          _field<int>(m, 'id'),
+          _field<String>(m, 'path'),
+        ),
+      ListResult.typeId => ListResult(
+          _field<int>(m, 'id'),
+          _field<List<dynamic>>(m, 'entries').map(PhoneEntry.fromJson).toList(),
+          _field<String>(m, 'error'),
+        ),
+      PullRequest.typeId => PullRequest(_field<String>(m, 'path')),
       _ => throw ProtocolException('unknown type: ${frame.type}'),
     };
   }
@@ -256,4 +266,65 @@ class FileGo extends Message {
 
   @override
   Frame toFrame() => Frame(typeId, {'key': key, 'count': count});
+}
+
+/// Control channel, computer to phone: what is in this folder?
+class ListRequest extends Message {
+  const ListRequest(this.id, this.path);
+
+  static const int typeId = 16;
+  final int id;
+
+  /// Relative to the phone's storage, parts joined by "/". Empty is the root.
+  final String path;
+
+  @override
+  Frame toFrame() => Frame(typeId, {'id': id, 'path': path});
+}
+
+class PhoneEntry {
+  const PhoneEntry(this.name, {required this.isFolder, this.size = 0});
+
+  static PhoneEntry fromJson(Object? json) {
+    if (json case {'n': String n, 'd': bool d, 's': int s}) {
+      return PhoneEntry(n, isFolder: d, size: s);
+    }
+    throw const ProtocolException('bad entry');
+  }
+
+  final String name;
+  final bool isFolder;
+  final int size;
+
+  Map<String, Object> toJson() => {'n': name, 'd': isFolder, 's': size};
+}
+
+/// The answer to a [ListRequest]. [error] is empty when it worked.
+class ListResult extends Message {
+  const ListResult(this.id, this.entries, [this.error = '']);
+
+  static const int typeId = 17;
+  final int id;
+  final List<PhoneEntry> entries;
+  final String error;
+
+  @override
+  Frame toFrame() => Frame(typeId, {
+    'id': id,
+    'entries': [for (final entry in entries) entry.toJson()],
+    'error': error,
+  });
+}
+
+/// Control channel, computer to phone: upload this file or folder to me.
+class PullRequest extends Message {
+  const PullRequest(this.path);
+
+  static const int typeId = 18;
+
+  /// Relative to the phone's storage, like [ListRequest.path].
+  final String path;
+
+  @override
+  Frame toFrame() => Frame(typeId, {'path': path});
 }

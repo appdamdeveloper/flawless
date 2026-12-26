@@ -1,13 +1,17 @@
 package com.appdam.flawless
 
+import android.Manifest
 import android.app.Activity
 import android.content.ContentValues
 import android.content.Intent
+import android.content.pm.PackageManager
+import android.media.MediaScannerConnection
 import android.net.Uri
 import android.os.Build
 import android.os.Environment
 import android.provider.MediaStore
 import android.provider.OpenableColumns
+import android.provider.Settings
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
@@ -32,6 +36,31 @@ class MainActivity : FlutterActivity() {
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "flawless/access")
+            .setMethodCallHandler { call, result ->
+                when (call.method) {
+                    "has" -> result.success(hasAccess())
+                    "ask" -> {
+                        askAccess()
+                        result.success(null)
+                    }
+                    else -> result.notImplemented()
+                }
+            }
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "flawless/service")
+            .setMethodCallHandler { call, result ->
+                when (call.method) {
+                    "start" -> {
+                        startKeepAlive()
+                        result.success(null)
+                    }
+                    "stop" -> {
+                        stopKeepAlive()
+                        result.success(null)
+                    }
+                    else -> result.notImplemented()
+                }
+            }
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "flawless/files")
             .setMethodCallHandler { call, result ->
                 when (call.method) {
@@ -66,6 +95,52 @@ class MainActivity : FlutterActivity() {
                     else -> result.notImplemented()
                 }
             }
+    }
+
+    private fun hasAccess(): Boolean =
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            Environment.isExternalStorageManager()
+        } else {
+            checkSelfPermission(Manifest.permission.READ_EXTERNAL_STORAGE) ==
+                PackageManager.PERMISSION_GRANTED
+        }
+
+    private fun askAccess() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            startActivity(
+                Intent(
+                    Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION,
+                    Uri.parse("package:$packageName"),
+                ),
+            )
+        } else {
+            requestPermissions(arrayOf(Manifest.permission.READ_EXTERNAL_STORAGE), 2002)
+        }
+    }
+
+    private fun startKeepAlive() {
+        val intent = Intent(this, KeepAliveService::class.java)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            startForegroundService(intent)
+        } else {
+            startService(intent)
+        }
+        // The service works without it; only the notification is hidden.
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) !=
+            PackageManager.PERMISSION_GRANTED
+        ) {
+            requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 2001)
+        }
+    }
+
+    private fun stopKeepAlive() {
+        stopService(Intent(this, KeepAliveService::class.java))
+    }
+
+    override fun onDestroy() {
+        stopKeepAlive()
+        super.onDestroy()
     }
 
     private fun pick(result: MethodChannel.Result) {
@@ -161,7 +236,18 @@ class MainActivity : FlutterActivity() {
             .ifEmpty { listOf("file") }
         val safe = parts.last()
         val sub = parts.dropLast(1).joinToString("") { "/$it" }
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+        // "/..." is a folder that the computer chose in the phone's storage.
+        if (name.startsWith("/")) {
+            check(hasAccess()) { "File access is not allowed" }
+            val folder = File(Environment.getExternalStorageDirectory(), sub.removePrefix("/"))
+            folder.mkdirs()
+            var file = File(folder, safe)
+            var i = 1
+            while (file.exists()) file = File(folder, "($i) $safe").also { i++ }
+            // Opened first: a failure must not leave a file to be deleted.
+            output = file.outputStream()
+            savingFile = file
+        } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             val values = ContentValues().apply {
                 put(MediaStore.Downloads.DISPLAY_NAME, safe)
                 put(
@@ -210,6 +296,10 @@ class MainActivity : FlutterActivity() {
             contentResolver.query(uri, column, null, null, null)?.use {
                 if (it.moveToFirst()) name = it.getString(0) ?: name
             }
+        }
+        // So the gallery and other apps see the new file.
+        savingFile?.let {
+            MediaScannerConnection.scanFile(this, arrayOf(it.path), null, null)
         }
         savingUri = null
         savingFile = null

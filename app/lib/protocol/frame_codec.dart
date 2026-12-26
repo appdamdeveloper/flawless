@@ -4,7 +4,7 @@ import 'dart:typed_data';
 /// Frame layout (big endian):
 /// [u32 body length][u8 type][u32 meta length][meta JSON][binary data]
 /// The body length counts everything after the first 4 bytes.
-const int protocolVersion = 4;
+const int protocolVersion = 6;
 
 /// Large enough for a 1 MB file chunk or a video frame.
 const int maxBodyBytes = 4 * 1024 * 1024;

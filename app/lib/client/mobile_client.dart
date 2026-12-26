@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'folder_list.dart';
 import '../protocol/frame_codec.dart';
 import '../protocol/messages.dart';
 import '../security/fingerprint.dart';
@@ -32,6 +33,7 @@ class MobileConnection {
   final Socket _socket;
   final void Function(TextUpdate update)? _onText;
   final void Function(int id)? _onFile;
+  void Function(String path)? _onPull;
   final _closed = Completer<void>();
   String serverName = '';
   Timer? _heartbeat;
@@ -72,6 +74,7 @@ class MobileConnection {
     Duration heartbeat = const Duration(seconds: 2),
     void Function(TextUpdate update)? onText,
     void Function(int id)? onFile,
+    void Function(String path)? onPull,
   }) async {
     var insecure = false;
     for (final ip in info.ips) {
@@ -91,7 +94,9 @@ class MobileConnection {
       } on TimeoutException {
         continue;
       }
-      final connection = MobileConnection._(socket, onText, onFile).._ip = ip;
+      final connection = MobileConnection._(socket, onText, onFile)
+        .._ip = ip
+        .._onPull = onPull;
       try {
         await connection._greet(info.token, deviceName).timeout(timeout);
         connection._startHeartbeat(heartbeat);
@@ -186,6 +191,12 @@ class MobileConnection {
             if (welcome.isCompleted) {
               if (message is TextUpdate) _onText?.call(message);
               if (message is FileReady) _onFile?.call(message.id);
+              if (message is PullRequest) _onPull?.call(message.path);
+              if (message is ListRequest) {
+                listPhoneFolder(message).then((result) {
+                  if (!_closed.isCompleted) send(result);
+                });
+              }
               continue;
             }
             if (message is Welcome) {

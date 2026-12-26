@@ -1,0 +1,92 @@
+package com.appdam.flawless
+
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.app.Service
+import android.content.Context
+import android.content.Intent
+import android.content.pm.ServiceInfo
+import android.net.wifi.WifiManager
+import android.os.Build
+import android.os.IBinder
+import android.os.PowerManager
+
+private const val CHANNEL = "connection"
+private const val NOTIFICATION = 1
+
+/** Keeps the app, the CPU and Wi-Fi awake while a computer is connected. */
+class KeepAliveService : Service() {
+    private var cpu: PowerManager.WakeLock? = null
+    private var wifi: WifiManager.WifiLock? = null
+
+    override fun onBind(intent: Intent?): IBinder? = null
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                startForeground(
+                    NOTIFICATION,
+                    notification(),
+                    ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE,
+                )
+            } else {
+                startForeground(NOTIFICATION, notification())
+            }
+            lock()
+        } catch (e: Exception) {
+            stopSelf()
+        }
+        // The connection lives in the activity: nothing to restart alone.
+        return START_NOT_STICKY
+    }
+
+    private fun notification(): Notification {
+        val builder = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            getSystemService(NotificationManager::class.java).createNotificationChannel(
+                NotificationChannel(CHANNEL, "Connection", NotificationManager.IMPORTANCE_LOW),
+            )
+            Notification.Builder(this, CHANNEL)
+        } else {
+            @Suppress("DEPRECATION")
+            Notification.Builder(this)
+        }
+        val open = PendingIntent.getActivity(
+            this,
+            0,
+            Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
+            PendingIntent.FLAG_IMMUTABLE,
+        )
+        return builder
+            .setSmallIcon(R.mipmap.ic_launcher)
+            .setContentTitle("Flawless")
+            .setContentText("Connected to your computer")
+            .setContentIntent(open)
+            .setOngoing(true)
+            .build()
+    }
+
+    private fun lock() {
+        if (cpu != null) return
+        cpu = (getSystemService(Context.POWER_SERVICE) as PowerManager)
+            .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "flawless:transfer")
+            .apply { acquire() }
+        @Suppress("DEPRECATION")
+        wifi = (applicationContext.getSystemService(Context.WIFI_SERVICE) as WifiManager)
+            .createWifiLock(WifiManager.WIFI_MODE_FULL_HIGH_PERF, "flawless:transfer")
+            .apply { acquire() }
+    }
+
+    override fun onTaskRemoved(rootIntent: Intent?) {
+        stopSelf()
+    }
+
+    override fun onDestroy() {
+        cpu?.release()
+        wifi?.release()
+        cpu = null
+        wifi = null
+        super.onDestroy()
+    }
+}

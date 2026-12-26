@@ -1,9 +1,9 @@
 # Flawless — التقدّم (يتحدّث آخر كل مرحلة)
 
-- المرحلة الحالية: 12ج (4 اتصالات متوازية) اتسلّمت ومستنية تأكيد التجربة وأرقام السرعة
-- بعد نجاح 12ج: المرحلة 13
+- المرحلة الحالية: 14ب (سحب وإفلات على فولدر الموبايل المفتوح) اتسلّمت ومستنية تأكيد التجربة
+- بعد نجاحها: 14ج (thumbnails والسحب من القايمة للابتوب)
 - إجمالي المراحل بقى 20 (اتدمج الباقي، التفاصيل في HANDOFF.md)
-- المراحل المكتملة: 1، 2، 3، 4، 5، 6، 7، 8، 9، 10، 11
+- المراحل المكتملة: 1، 2، 3، 4، 5، 6، 7، 8، 9، 10، 11، 12، 13
 - نظام اللابتوب: Windows
 - اسم الحزمة: com.appdam.flawless
 - الريبو: appdamdeveloper/flawless (Private)
@@ -139,3 +139,30 @@
 - FileChunk فيه offset؛ رسائل FileJoin(14) و FileGo(15)
 - الملف الأكبر من 4MB بيتوزع على 4 اتصالات؛ القراءة والكتابة والهاش لسه بالترتيب
 - app/lib/files/lanes.dart (LaneWriter, Reorder)، app/lib/client/lanes_client.dart (openLanes, Inbox)، app/lib/server/lane_room.dart
+
+## المرحلة 13أ
+- KeepAliveService.kt (foreground service نوع connectedDevice، مع WakeLock و WifiLock)
+- قناة flawless/service (start و stop) و app/lib/client/keep_alive.dart
+- شغالة طول ما الموبايل متوصل أو بيعيد الاتصال، وبتقف مع Disconnect أو مسح التطبيق من Recents
+- البروتوكول ما اتغيرش (4)
+
+## المرحلة 13ب
+- protocolVersion = 5 (لازم النسختين يتحدّثوا مع بعض)
+- رسائل ListRequest(16) و ListResult(17) على قناة التحكم
+- app/lib/client/folder_list.dart و app/lib/ui/access_button.dart (الموبايل)
+- DesktopServer.listPhone و app/lib/ui/phone_files.dart (عرض مبدئي، المرحلة 14 تطوره)
+- MANAGE_EXTERNAL_STORAGE: Google Play ممكن يرفضه من غير مبرر مقبول (يتراجع قبل المرحلة 20)
+- app/test/folder_list_test.dart
+- سرعات 12ج لسه ما اتسجلتش
+
+## المرحلة 14أ
+- protocolVersion = 6 (لازم النسختين يتحدّثوا مع بعض)
+- رسالة PullRequest(18)، و app/lib/client/pull_queue.dart (بيرفع بـ FileSender العادي)
+- DesktopServer.pullFromPhone، وزر Download للملفات والفولدرات في phone_files.dart
+- لسه مفيش زر إلغاء للتنزيل (Disconnect من الموبايل بيوقفه)، ومفيش شريط تقدم على الموبايل
+
+## المرحلة 14ب
+- Outbox.add(paths, into:) ؛ الاسم اللي بيبدأ بـ "/" معناه مسار من جذر تخزين الموبايل
+- MainActivity.create بيكتب في الفولدر ده (محتاج إذن الملفات) وبيعمل media scan
+- phone_files.dart فيها DropTarget، وبتاع server_page بيتقفل وهي مفتوحة
+- البروتوكول 6، بس لازم النسختين يتحدّثوا

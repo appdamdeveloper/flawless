@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'pull_queue.dart';
 import '../protocol/shared_text.dart';
 import '../server/pairing.dart';
 import 'mobile_client.dart';
@@ -20,6 +21,7 @@ class ConnectionSession {
 
   /// Lives as long as the session, so it survives reconnecting.
   final text = SharedText();
+  late final _pulls = PullQueue(this);
 
   /// The computer wants to send a file.
   void Function(int id)? onFile;
@@ -64,6 +66,7 @@ class ConnectionSession {
           heartbeat: heartbeat,
           onText: (update) => text.accept(update, winsTie: true),
           onFile: (id) => onFile?.call(id),
+          onPull: _pulls.add,
         );
         if (_stopped) return connection.close();
         _connection = connection;
@@ -101,6 +104,7 @@ class ConnectionSession {
 
   void stop() {
     _stopped = true;
+    _pulls.stop();
     _connection?.close();
     retryNow();
   }

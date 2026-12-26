@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 import '../files/transfer_progress.dart';
 import '../security/server_certificate.dart';
 import '../server/desktop_server.dart';
+import 'phone_files.dart';
 import '../server/outbox.dart';
 import '../server/pairing.dart';
 import '../server/settings.dart';
@@ -29,6 +30,9 @@ class _ServerPageState extends State<ServerPage> {
   late final Outbox _outbox;
   final _settings = Settings();
   bool _dragging = false;
+
+  /// The phone files window takes the drops while it is open.
+  bool _browsing = false;
   List<String> _ips = [];
   List<String> _clients = [];
   bool _hadClient = false;
@@ -149,6 +153,19 @@ class _ServerPageState extends State<ServerPage> {
         title: const Text('Flawless'),
         actions: [
           IconButton(
+            onPressed: () async {
+              setState(() => _browsing = true);
+              await showDialog<void>(
+                context: context,
+                builder: (_) =>
+                    PhoneFiles(server: _server, outbox: _outbox),
+              );
+              if (mounted) setState(() => _browsing = false);
+            },
+            tooltip: 'Phone files',
+            icon: const Icon(Icons.folder_open),
+          ),
+          IconButton(
             onPressed: _refresh,
             tooltip: 'Refresh addresses',
             icon: const Icon(Icons.refresh),
@@ -156,6 +173,7 @@ class _ServerPageState extends State<ServerPage> {
         ],
       ),
       body: DropTarget(
+        enable: !_browsing,
         onDragEntered: (_) => setState(() => _dragging = true),
         onDragExited: (_) => setState(() => _dragging = false),
         onDragDone: _dropped,

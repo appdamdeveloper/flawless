@@ -2,7 +2,9 @@ import 'package:material_ui/material_ui.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
 
 import '../client/connection_session.dart';
+import '../client/keep_alive.dart';
 import '../server/pairing.dart';
+import 'access_button.dart';
 import 'receive_panel.dart';
 import 'send_panel.dart';
 import 'text_box.dart';
@@ -38,10 +40,15 @@ class _ScanPageState extends State<ScanPage> with WidgetsBindingObserver {
       setState(() => _message = 'This is not a Flawless code.');
       return;
     }
-    final session = ConnectionSession(
+    late final ConnectionSession session;
+    session = ConnectionSession(
       info,
       deviceName: 'Android phone',
       onChanged: () {
+        KeepAlive.set(
+          session.state == LinkState.connected ||
+              session.state == LinkState.reconnecting,
+        );
         if (mounted) setState(() {});
       },
     );
@@ -52,6 +59,7 @@ class _ScanPageState extends State<ScanPage> with WidgetsBindingObserver {
   /// Ends the session and opens the camera again.
   void _reset() {
     _session?.stop();
+    KeepAlive.set(false);
     setState(() {
       _session = null;
       _message = null;
@@ -62,6 +70,7 @@ class _ScanPageState extends State<ScanPage> with WidgetsBindingObserver {
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _session?.stop();
+    KeepAlive.set(false);
     super.dispose();
   }
 
@@ -144,6 +153,7 @@ class _ScanPageState extends State<ScanPage> with WidgetsBindingObserver {
           const SizedBox(height: 8),
           Expanded(child: TextBox(shared: session.text)),
           const SizedBox(height: 8),
+          const AccessButton(),
           ReceivePanel(session: session),
           SendPanel(session: session),
         ],

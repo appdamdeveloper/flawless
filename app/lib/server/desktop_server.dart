@@ -114,6 +114,33 @@ class DesktopServer {
     return saved;
   }
 
+  final _lists = <int, Completer<ListResult>>{};
+  int _listId = 0;
+
+  /// Asks the first connected phone what is in [path].
+  Future<ListResult> listPhone(String path) {
+    final id = ++_listId;
+    if (_clients.isEmpty || _stopped) {
+      return Future.value(ListResult(id, const [], 'No phone is connected.'));
+    }
+    final answer = _lists[id] = Completer<ListResult>();
+    _clients.keys.first.add(ListRequest(id, path).toFrame().encode());
+    return answer.future
+        .timeout(
+          const Duration(seconds: 15),
+          onTimeout: () =>
+              ListResult(id, const [], 'The phone did not respond.'),
+        )
+        .whenComplete(() => _lists.remove(id));
+  }
+
+  /// Asks the phone to upload [path]; it arrives like any sent file.
+  bool pullFromPhone(String path) {
+    if (_clients.isEmpty || _stopped) return false;
+    _clients.keys.first.add(PullRequest(path).toFrame().encode());
+    return true;
+  }
+
   void cancelSend() => _outgoing?.stop('Cancelled.');
 
   Future<void> stop() async {
@@ -299,6 +326,11 @@ class DesktopServer {
               fileMessages.add(message);
             } else if (message is Ping) {
               send(Pong(message.id));
+            } else if (message is ListResult && isControl) {
+              final answer = _lists[message.id];
+              if (answer != null && !answer.isCompleted) {
+                answer.complete(message);
+              }
             } else if (message is TextUpdate && isControl) {
               if (text.accept(message, winsTie: false)) {
                 _broadcast(message, except: socket);
