@@ -26,7 +26,8 @@ class DesktopServer {
 
   final text = SharedText();
 
-  final Directory receiveFolder;
+  /// Used for the next incoming file.
+  Directory receiveFolder;
   final void Function(TransferProgress progress)? onTransfer;
 
   /// Progress of the file that goes to the phone.

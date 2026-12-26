@@ -1,7 +1,7 @@
 # Flawless — التقدّم (يتحدّث آخر كل مرحلة)
 
-- المرحلة الحالية: 11 (الملفات، تكملة) — جزء الإرسال ديسكتوب ← موبايل (11أ) اتسلّم ومستني تأكيد التجربة
-- الباقي من 11: اختيار فولدر الاستقبال وحفظه، ملفات متعددة وفولدرات، سحب وإفلات
+- المرحلة الحالية: 11ب اتسلّمت ومستنية تأكيد التجربة (11أ نجحت)
+- الباقي من 11: 11ج = نقل الفولدرات بنفس تقسيمها في الاتجاهين (اختيار وسحب)
 - إجمالي المراحل بقى 20 (اتدمج الباقي، التفاصيل في HANDOFF.md)
 - المراحل المكتملة: 1، 2، 3، 4، 5، 6، 7، 8، 9، 10
 - نظام اللابتوب: Windows
@@ -97,3 +97,12 @@
 - MainActivity.kt: create و write و finish و discard (Downloads/Flawless؛ قبل أندرويد 10 فولدر التطبيق)
 - مكتبة file_selector 1.1.0 (فيها getDirectoryPath لباقي مرحلة 11)
 - app/test/download_test.dart
+
+## المرحلة 11ب
+- app/lib/server/settings.dart: Settings (فولدر الاستقبال في %APPDATA%\Flawless\receive_folder.txt)
+- app/lib/server/outbox.dart: Outbox (طابور الإرسال ديسكتوب ← موبايل، add و cancel)
+- DesktopServer.receiveFolder بقى قابل للتغيير
+- PickedFile.choose() و open()؛ MainActivity.kt: pick بيرجع قايمة، و open(uri)
+- الموبايل بيرتب الملفات الجاية في طابور (receive_panel.dart)
+- مكتبة desktop_drop 0.8.3
+- app/test/outbox_test.dart

@@ -11,6 +11,13 @@ abstract class FileSource {
   Future<void> close();
 }
 
+/// A file chosen in the picker, not opened yet.
+class PickedInfo {
+  const PickedInfo(this.uri);
+
+  final String uri;
+}
+
 /// A file picked with the Android file picker (see MainActivity.kt).
 /// It is read from its place, without a copy in the app cache.
 class PickedFile implements FileSource {
@@ -24,11 +31,22 @@ class PickedFile implements FileSource {
   @override
   final int size;
 
-  /// Returns null if the user picks nothing.
-  static Future<PickedFile?> pick() async {
-    final info = await _channel.invokeMapMethod<String, Object?>('pick');
-    if (info == null) return null;
-    return PickedFile._(info['name']! as String, info['size']! as int);
+  /// Lets the user choose files. Returns an empty list if nothing is chosen.
+  static Future<List<PickedInfo>> choose() async {
+    final list = await _channel.invokeListMethod<Map<Object?, Object?>>('pick');
+    return [
+      for (final info in list ?? const <Map<Object?, Object?>>[])
+        PickedInfo(info['uri']! as String),
+    ];
+  }
+
+  /// Opens one chosen file. Only one can be open at a time.
+  static Future<PickedFile> open(PickedInfo chosen) async {
+    final info = await _channel.invokeMapMethod<String, Object?>(
+      'open',
+      chosen.uri,
+    );
+    return PickedFile._(info!['name']! as String, info['size']! as int);
   }
 
   @override

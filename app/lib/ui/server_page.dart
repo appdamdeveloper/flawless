@@ -1,13 +1,15 @@
 import 'dart:io';
 
+import 'package:desktop_drop/desktop_drop.dart';
 import 'package:file_selector/file_selector.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../files/disk_file.dart';
 import '../files/transfer_progress.dart';
 import '../security/server_certificate.dart';
 import '../server/desktop_server.dart';
+import '../server/outbox.dart';
 import '../server/pairing.dart';
+import '../server/settings.dart';
 import 'pairing_view.dart';
 import 'text_box.dart';
 import 'transfer_tile.dart';
@@ -23,6 +25,9 @@ class _ServerPageState extends State<ServerPage> {
   final String _token = newToken();
   final _certificate = ServerCertificate.generate();
   late final DesktopServer _server;
+  late final Outbox _outbox;
+  final _settings = Settings();
+  bool _dragging = false;
   List<String> _ips = [];
   List<String> _clients = [];
   bool _hadClient = false;
@@ -30,7 +35,6 @@ class _ServerPageState extends State<ServerPage> {
   String? _error;
   TransferProgress? _transfer;
   TransferProgress? _sent;
-  bool _sending = false;
 
   @override
   void initState() {
@@ -39,6 +43,7 @@ class _ServerPageState extends State<ServerPage> {
       token: _token,
       deviceName: Platform.localHostname,
       certificate: _certificate,
+      receiveFolder: _settings.loadReceiveFolder(),
       onTransfer: (progress) {
         if (mounted) setState(() => _transfer = progress);
       },
@@ -52,6 +57,13 @@ class _ServerPageState extends State<ServerPage> {
           _hadClient = _hadClient || names.isNotEmpty;
         });
       },
+    );
+    _outbox = Outbox(
+      _server,
+      onChanged: () {
+        if (mounted) setState(() {});
+      },
+      onError: _say,
     );
     _start();
   }
@@ -73,25 +85,45 @@ class _ServerPageState extends State<ServerPage> {
     if (mounted) setState(() => _ips = ips);
   }
 
-  Future<void> _sendFile() async {
-    setState(() => _sending = true);
-    try {
-      final picked = await openFile();
-      if (picked == null || !mounted) return;
-      await _server.sendFile(await DiskFile.open(picked.path));
-    } on FileSystemException {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Cannot open this file.')),
-        );
+  Future<void> _sendFiles() async {
+    final picked = await openFiles();
+    if (picked.isNotEmpty && mounted) _queue([for (final f in picked) f.path]);
+  }
+
+  void _queue(List<String> paths) {
+    if (_clients.isEmpty) return _say('Connect the phone first.');
+    _outbox.add(paths);
+  }
+
+  void _dropped(DropDoneDetails details) {
+    final paths = <String>[];
+    var folders = false;
+    for (final item in details.files) {
+      if (FileSystemEntity.isDirectorySync(item.path)) {
+        folders = true;
+      } else {
+        paths.add(item.path);
       }
-    } finally {
-      if (mounted) setState(() => _sending = false);
     }
+    if (folders) _say('Folders are not supported yet. Drop files only.');
+    if (paths.isNotEmpty) _queue(paths);
+  }
+
+  Future<void> _chooseFolder() async {
+    final path = await getDirectoryPath();
+    if (path == null || !mounted) return;
+    setState(() => _server.receiveFolder = Directory(path));
+    _settings.saveReceiveFolder(_server.receiveFolder);
+  }
+
+  void _say(String text) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text)));
   }
 
   @override
   void dispose() {
+    _outbox.cancel();
     _server.stop();
     super.dispose();
   }
@@ -126,7 +158,15 @@ class _ServerPageState extends State<ServerPage> {
           ),
         ],
       ),
-      body: Row(
+      body: DropTarget(
+        onDragEntered: (_) => setState(() => _dragging = true),
+        onDragExited: (_) => setState(() => _dragging = false),
+        onDragDone: _dropped,
+        child: Container(
+          foregroundDecoration: _dragging
+              ? BoxDecoration(border: Border.all(color: Colors.blue, width: 4))
+              : null,
+          child: Row(
         children: [
           Expanded(
             child: Center(
@@ -156,19 +196,30 @@ class _ServerPageState extends State<ServerPage> {
                     _statusLine(),
                     const SizedBox(height: 16),
                     FilledButton.icon(
-                      onPressed: _sending || _clients.isEmpty
-                          ? null
-                          : _sendFile,
+                      onPressed: _clients.isEmpty ? null : _sendFiles,
                       icon: const Icon(Icons.send_to_mobile),
-                      label: const Text('Send file to phone'),
+                      label: const Text('Send files to phone'),
+                    ),
+                    const SizedBox(height: 4),
+                    const Text('Or drag files onto this window.'),
+                    if (_outbox.waiting > 0)
+                      Text('Waiting: ${_outbox.waiting}'),
+                    TextButton.icon(
+                      onPressed: _chooseFolder,
+                      icon: const Icon(Icons.folder_open),
+                      label: const Text('Receive folder'),
+                    ),
+                    Text(
+                      _server.receiveFolder.path,
+                      textAlign: TextAlign.center,
                     ),
                     if (_sent case final sent?) ...[
                       const SizedBox(height: 16),
                       TransferTile(progress: sent),
                       if (!sent.finished)
                         TextButton(
-                          onPressed: _server.cancelSend,
-                          child: const Text('Cancel sending'),
+                          onPressed: _outbox.cancel,
+                          child: const Text('Cancel all'),
                         ),
                     ],
                     if (_transfer case final transfer?) ...[
@@ -191,6 +242,8 @@ class _ServerPageState extends State<ServerPage> {
             ),
           ),
         ],
+          ),
+        ),
       ),
     );
   }

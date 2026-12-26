@@ -19,15 +19,19 @@ class ReceivePanel extends StatefulWidget {
 class _ReceivePanelState extends State<ReceivePanel> {
   FileDownloader? _downloader;
   TransferProgress? _progress;
+  Future<void> _pending = Future.value();
 
   @override
   void initState() {
     super.initState();
-    widget.session.onFile = _receive;
+    // The next file can be announced before the last one has closed.
+    widget.session.onFile = (id) {
+      _pending = _pending.then((_) => _receive(id));
+    };
   }
 
   Future<void> _receive(int id) async {
-    if (_downloader != null) return;
+    if (!mounted) return;
     final session = widget.session;
     final downloader = _downloader = FileDownloader(
       session.info,

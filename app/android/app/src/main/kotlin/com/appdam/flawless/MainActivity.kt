@@ -35,6 +35,10 @@ class MainActivity : FlutterActivity() {
             .setMethodCallHandler { call, result ->
                 when (call.method) {
                     "pick" -> pick(result)
+                    "open" -> {
+                        val uri = Uri.parse(call.arguments as String)
+                        background(result) { open(uri) }
+                    }
                     "read" -> {
                         val max = call.arguments as Int
                         background(result) { read(max) }
@@ -71,6 +75,7 @@ class MainActivity : FlutterActivity() {
         val intent = Intent(Intent.ACTION_OPEN_DOCUMENT)
             .addCategory(Intent.CATEGORY_OPENABLE)
             .setType("*/*")
+            .putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
         startActivityForResult(intent, PICK_FILE)
     }
 
@@ -81,12 +86,18 @@ class MainActivity : FlutterActivity() {
         }
         val result = picking ?: return
         picking = null
-        val uri = data?.data
-        if (resultCode != Activity.RESULT_OK || uri == null) {
-            result.success(null)
+        if (resultCode != Activity.RESULT_OK || data == null) {
+            result.success(emptyList<Any>())
             return
         }
-        background(result) { open(uri) }
+        // Many files arrive in clipData, a single one in data.
+        val clip = data.clipData
+        val uris = if (clip != null) {
+            (0 until clip.itemCount).map { clip.getItemAt(it).uri }
+        } else {
+            listOfNotNull(data.data)
+        }
+        result.success(uris.map { mapOf("uri" to it.toString()) })
     }
 
     private fun open(uri: Uri): Map<String, Any> {
