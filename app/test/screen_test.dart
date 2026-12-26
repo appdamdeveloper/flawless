@@ -3,6 +3,7 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:flawless/client/video_queue.dart';
+import 'package:flawless/protocol/frame_codec.dart';
 import 'package:flawless/protocol/messages.dart';
 import 'package:flawless/security/server_certificate.dart';
 import 'package:flawless/server/desktop_server.dart';
@@ -40,6 +41,16 @@ void main() {
     await Future<void>.delayed(Duration.zero);
     expect(sent, [1, 6]);
     expect(asked, 1);
+  });
+
+  test('a gesture survives the trip', () {
+    const sent = RemoteInput('gesture', points: [0, 0.5, 1, 1], ms: 120);
+    final got = Message.fromFrame(
+      FrameDecoder().add(sent.toFrame().encode()).single,
+    ) as RemoteInput;
+    expect(got.action, 'gesture');
+    expect(got.points, [0, 0.5, 1, 1]);
+    expect(got.ms, 120);
   });
 
   test('the computer receives the video channel', () async {

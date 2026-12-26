@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="control_name">Flawless control</string>
+    <string name="control_description">Lets your connected computer tap and swipe on this phone while you share the screen. Flawless does not read what is on the screen through this service.</string>
+</resources>

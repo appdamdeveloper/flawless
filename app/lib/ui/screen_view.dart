@@ -1,6 +1,8 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../protocol/messages.dart';
 import '../server/screen_monitor.dart';
+import 'screen_input.dart';
 import 'screen_player.dart';
 
 /// The phone's screen, on the computer.
@@ -10,11 +12,13 @@ class ScreenView extends StatefulWidget {
     required this.player,
     required this.stats,
     required this.onStop,
+    required this.onInput,
   });
 
   final ScreenPlayer player;
   final ScreenStats stats;
   final VoidCallback onStop;
+  final void Function(RemoteInput input) onInput;
 
   @override
   State<ScreenView> createState() => _ScreenViewState();
@@ -55,7 +59,10 @@ class _ScreenViewState extends State<ScreenView> {
                   valueListenable: widget.player.textureId,
                   builder: (context, id, _) => id == null
                       ? const Center(child: CircularProgressIndicator())
-                      : Texture(textureId: id),
+                      : ScreenInput(
+                          onInput: widget.onInput,
+                          child: Texture(textureId: id),
+                        ),
                 ),
               ),
             ),
@@ -67,7 +74,30 @@ class _ScreenViewState extends State<ScreenView> {
             'PC ${_milliseconds.toStringAsFixed(0)} ms',
             textAlign: TextAlign.center,
           ),
-          TextButton(onPressed: widget.onStop, child: const Text('Stop screen')),
+          Wrap(
+            alignment: WrapAlignment.center,
+            children: [
+              IconButton(
+                tooltip: 'Back',
+                onPressed: () => widget.onInput(const RemoteInput('back')),
+                icon: const Icon(Icons.arrow_back),
+              ),
+              IconButton(
+                tooltip: 'Home',
+                onPressed: () => widget.onInput(const RemoteInput('home')),
+                icon: const Icon(Icons.circle_outlined),
+              ),
+              IconButton(
+                tooltip: 'Recent apps',
+                onPressed: () => widget.onInput(const RemoteInput('recents')),
+                icon: const Icon(Icons.crop_square),
+              ),
+              TextButton(
+                onPressed: widget.onStop,
+                child: const Text('Stop screen'),
+              ),
+            ],
+          ),
         ],
       ),
     );

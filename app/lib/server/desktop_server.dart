@@ -44,6 +44,21 @@ class DesktopServer {
   });
   Socket? _video;
 
+  /// Goes to the phone whose screen is shown.
+  void sendInput(RemoteInput input) {
+    final video = _video;
+    if (video == null) return;
+    final bytes = input.toFrame().encode();
+    try {
+      final address = video.remoteAddress;
+      for (final client in _clients.keys) {
+        if (client.remoteAddress == address) return client.add(bytes);
+      }
+    } on SocketException {
+      // It is closing.
+    }
+  }
+
   /// Ends the screen sharing from this side.
   void stopScreen() {
     final video = _video;
@@ -126,7 +141,7 @@ class DesktopServer {
     );
     _clients.keys.first.add(FileReady(++_fileId).toFrame().encode());
     final timer = Timer(wait, () {
-      if (!file.started) file.stop('The phone did not respond.');
+      if (!file.started) file.stop('The other device did not respond.');
     });
     await file.done;
     timer.cancel();
@@ -141,7 +156,7 @@ class DesktopServer {
   Future<ListResult> listPhone(String path) {
     final id = ++_listId;
     if (_clients.isEmpty || _stopped) {
-      return Future.value(ListResult(id, const [], 'No phone is connected.'));
+      return Future.value(ListResult(id, const [], 'No device is connected.'));
     }
     final answer = _lists[id] = Completer<ListResult>();
     _clients.keys.first.add(ListRequest(id, path).toFrame().encode());
@@ -149,7 +164,7 @@ class DesktopServer {
         .timeout(
           const Duration(seconds: 15),
           onTimeout: () =>
-              ListResult(id, const [], 'The phone did not respond.'),
+              ListResult(id, const [], 'The other device did not respond.'),
         )
         .whenComplete(() => _lists.remove(id));
   }

@@ -90,7 +90,7 @@ class OutgoingFile {
 
   /// The phone says whether it saved the file.
   void answer(bool ok) => _finish(
-        ok ? null : 'The phone cancelled or could not save the file.',
+        ok ? null : 'The other device cancelled or could not save the file.',
       );
 
   Future<void> stop(String reason) async {

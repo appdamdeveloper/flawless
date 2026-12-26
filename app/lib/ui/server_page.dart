@@ -21,6 +21,7 @@ import 'send_to_phone.dart';
 import 'server_transfers.dart';
 import 'status_line.dart';
 import 'text_box.dart';
+import 'update_prompt.dart';
 
 class ServerPage extends StatefulWidget {
   const ServerPage({super.key});
@@ -84,6 +85,9 @@ class _ServerPageState extends State<ServerPage> {
       onError: _say,
     );
     _start();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) offerUpdate(context);
+    });
   }
 
   Future<void> _start() async {
@@ -256,12 +260,15 @@ class _ServerPageState extends State<ServerPage> {
                 player: _player,
                 stats: _screen!,
                 onStop: _server.stopScreen,
+                onInput: _server.sendInput,
               ),
             ),
-          Expanded(
-            child: Padding(
-              padding: const EdgeInsets.all(16),
-              child: TextBox(shared: _server.text),
+          // A small window has no room for three columns.
+          if (_screen == null || MediaQuery.sizeOf(context).width >= 1000)
+            Expanded(
+              child: Padding(
+                padding: const EdgeInsets.all(16),
+                child: TextBox(shared: _server.text),
             ),
           ),
         ],

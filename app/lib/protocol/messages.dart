@@ -74,6 +74,11 @@ sealed class Message {
           width: _size(_field<int>(m, 'w')),
           height: _size(_field<int>(m, 'h')),
         ),
+      RemoteInput.typeId => RemoteInput(
+          _field<String>(m, 'action'),
+          points: _points(_field<List<dynamic>>(m, 'points')),
+          ms: _size(_field<int>(m, 'ms')),
+        ),
       _ => throw ProtocolException('unknown type: ${frame.type}'),
     };
   }
@@ -82,6 +87,18 @@ sealed class Message {
     final value = meta[key];
     if (value is T) return value;
     throw ProtocolException('bad field: $key');
+  }
+
+  static List<double> _points(List<dynamic> values) {
+    if (values.length.isOdd || values.length > 2 * RemoteInput.maxPoints) {
+      throw const ProtocolException('bad points');
+    }
+    return [
+      for (final value in values)
+        value is num
+            ? value.toDouble()
+            : throw const ProtocolException('bad points'),
+    ];
   }
 
   static int _size(int size) {
@@ -403,4 +420,25 @@ class VideoFrame extends Message {
   @override
   Frame toFrame() =>
       Frame(typeId, {'key': key, 'w': width, 'h': height}, data);
+}
+
+/// Control channel, computer to phone: a touch or a button.
+class RemoteInput extends Message {
+  const RemoteInput(this.action, {this.points = const [], this.ms = 0});
+
+  static const int typeId = 22;
+  static const int maxPoints = 200;
+
+  /// "gesture", "back", "home" or "recents".
+  final String action;
+
+  /// x, y pairs of a gesture, from 0 to 1 inside the video picture.
+  final List<double> points;
+
+  /// How long the gesture took.
+  final int ms;
+
+  @override
+  Frame toFrame() =>
+      Frame(typeId, {'action': action, 'points': points, 'ms': ms});
 }

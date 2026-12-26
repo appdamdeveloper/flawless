@@ -59,7 +59,7 @@ class KeepAliveService : Service() {
             PendingIntent.FLAG_IMMUTABLE,
         )
         return builder
-            .setSmallIcon(R.mipmap.ic_launcher)
+            .setSmallIcon(R.drawable.ic_notification)
             .setContentTitle("Flawless")
             .setContentText("Connected to your computer")
             .setContentIntent(open)

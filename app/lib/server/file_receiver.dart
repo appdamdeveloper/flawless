@@ -88,7 +88,7 @@ class FileReceiver {
         _digest = null;
         _report();
       } else if (message is FileResult && !message.ok) {
-        await _fail('Cancelled on the phone.');
+        await _fail('Cancelled by the sender.');
         return const FileResult(false);
       } else if (message is FileChunk && _file != null) {
         for (final data in _order.add(message.offset, message.data, _bytes)) {

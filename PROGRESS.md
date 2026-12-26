@@ -1,9 +1,9 @@
 # Flawless — التقدّم (يتحدّث آخر كل مرحلة)
 
-- المرحلة الحالية: 16 و 17 اتسلّموا مع بعض ومستنيين تأكيد التجربة
-- بعد نجاحهم: 18 (التحكم)
+- المرحلة الحالية: 20 (التحديث التلقائي) اتسلّمت ومستنية تأكيد التجربة (18 و19 لسه ما اتأكدوش)
+- دي آخر مرحلة؛ الباقي النشر على Play (PLAY.md)
 - إجمالي المراحل بقى 20 (اتدمج الباقي، التفاصيل في HANDOFF.md)
-- المراحل المكتملة: 1، 2، 3، 4، 5، 6، 7، 8، 9، 10، 11، 12، 13، 14، 15
+- المراحل المكتملة: 1، 2، 3، 4، 5، 6، 7، 8، 9، 10، 11، 12، 13، 14، 15، 16، 17
 - نظام اللابتوب: Windows
 - اسم الحزمة: com.appdam.flawless
 - الريبو: appdamdeveloper/flawless (Private)
@@ -209,3 +209,33 @@
 - التسجيل في ملف اتشال
 - قياس التأخير: stopwatch على الموبايل وصورة للشاشتين (الهدف أقل من 150ms)؛ النتيجة لسه ما اتسجلتش
 - لسه: أولوية الفيديو على الملفات (تتظبط بعد القياس)
+
+## المرحلة 18
+- protocolVersion = 10 (لازم النسختين يتحدّثوا مع بعض)
+- رسالة RemoteInput(22) على قناة التحكم: gesture / back / home / recents
+- ControlService.kt (AccessibilityService): بيشتغل بس أثناء مشاركة الشاشة، ومن غير قراءة محتواها
+- قناة flawless/control؛ app/lib/client/remote_control.dart و ui/control_button.dart و ui/screen_input.dart
+- الإيماءة بتتنفذ بعد ما زرار الماوس يتساب (مش لحظية أثناء السحب)؛ كليك يمين = رجوع
+- إفلات الملفات على نافذة الشاشة شغال بنفس DropTarget بتاع الصفحة
+- APK من برة المتجر: لازم Allow restricted settings (أندرويد 13+)
+- قبل المرحلة 20: Google Play بيطلب إقرار ومبرر لاستخدام Accessibility
+
+## المرحلة 19
+- أيقونة جديدة (أندرويد adaptive + Windows ico) وأيقونة إشعار، والاسم Flawless
+- ثيم فاتح وغامق حسب النظام؛ مربع النص بيستخبى لو النافذة أصغر من 1000 وفيه شاشة معروضة
+- رسائل الديسكتوب بقت "device" بدل "phone" في نقل الملفات
+- app/lib/error_log.dart: أخطاء Windows في %APPDATA%\Flawless\errors.log
+- TESTING.md: قايمة الاختبار النهائي
+- لسه: أولوية الفيديو على الملفات، وأرقام التأخير والسرعة ما اتسجلتش
+- قبل المرحلة 20: قرار MANAGE_EXTERNAL_STORAGE و Accessibility في Play، و ACCESS_LOCAL_NETWORK (أندرويد 17)
+- محتاج للمرحلة 20: ريبو Releases عام، ومعرفة هل التطبيق هينزل على Google Play
+
+## المرحلة 20
+- التطبيق هينزل على Google Play؛ ريبو الإصدارات: appdamdeveloper/flawless-releases
+- .github/workflows/release.yml (يدوي): AAB للـ Play، و Flawless-Setup.exe في ريبو الإصدارات (Secret: RELEASES_TOKEN)
+- رقم الإصدار = رقم تشغيل release.yml
+- Windows: app/lib/update/updater.dart و ui/update_prompt.dart (SHA-256 من GitHub، وبموافقة المستخدم)
+- أندرويد: PlayUpdate.kt (app-update 2.1.0، immediate)؛ targetSdk = 36
+- إفصاح Accessibility قبل فتح الإعدادات
+- app/windows/installer.iss و app/test/update_test.dart و PLAY.md
+- حدود: الـ Installer مش موقّع (SmartScreen هيحذّر)، واللي معاه توكن ريبو الإصدارات يقدر ينشر تحديث

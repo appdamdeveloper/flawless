@@ -4,6 +4,7 @@ import 'pull_queue.dart';
 import '../protocol/shared_text.dart';
 import '../server/pairing.dart';
 import 'mobile_client.dart';
+import 'remote_control.dart';
 
 enum LinkState { connecting, connected, reconnecting, failed }
 
@@ -67,6 +68,7 @@ class ConnectionSession {
           onText: (update) => text.accept(update, winsTie: true),
           onFile: (id) => onFile?.call(id),
           onPull: _pulls.add,
+          onInput: applyInput,
         );
         if (_stopped) return connection.close();
         _connection = connection;

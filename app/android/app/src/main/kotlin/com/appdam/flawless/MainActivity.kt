@@ -2,6 +2,7 @@ package com.appdam.flawless
 
 import android.Manifest
 import android.app.Activity
+import android.content.ComponentName
 import android.content.ContentValues
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -10,6 +11,7 @@ import android.media.projection.MediaProjectionConfig
 import android.media.projection.MediaProjectionManager
 import android.net.Uri
 import android.os.Build
+import android.os.Bundle
 import android.os.Environment
 import android.provider.MediaStore
 import android.provider.OpenableColumns
@@ -40,9 +42,20 @@ class MainActivity : FlutterActivity() {
     private var savingUri: Uri? = null
     private var savingFile: File? = null
 
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        if (savedInstanceState == null) updateFromPlay(this, resumeOnly = false)
+    }
+
+    override fun onResume() {
+        super.onResume()
+        updateFromPlay(this, resumeOnly = true)
+    }
+
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         setUpScreen(flutterEngine)
+        setUpControl(flutterEngine)
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "flawless/access")
             .setMethodCallHandler { call, result ->
                 when (call.method) {
@@ -161,6 +174,37 @@ class MainActivity : FlutterActivity() {
                 }
             },
         )
+    }
+
+    private fun setUpControl(flutterEngine: FlutterEngine) {
+        val messenger = flutterEngine.dartExecutor.binaryMessenger
+        MethodChannel(messenger, "flawless/control").setMethodCallHandler { call, result ->
+            when (call.method) {
+                "enabled" -> result.success(controlEnabled())
+                "ask" -> {
+                    startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+                    result.success(null)
+                }
+                "input" -> {
+                    ControlService.input(
+                        call.argument<String>("action")!!,
+                        call.argument<List<Double>>("points")!!,
+                        call.argument<Int>("ms")!!,
+                    )
+                    result.success(null)
+                }
+                else -> result.notImplemented()
+            }
+        }
+    }
+
+    private fun controlEnabled(): Boolean {
+        val enabled = Settings.Secure.getString(
+            contentResolver,
+            Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES,
+        ) ?: return false
+        val mine = ComponentName(this, ControlService::class.java)
+        return enabled.split(':').any { ComponentName.unflattenFromString(it) == mine }
     }
 
     // Android asks for consent every time.

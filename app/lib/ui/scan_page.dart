@@ -5,6 +5,7 @@ import '../client/connection_session.dart';
 import '../client/keep_alive.dart';
 import '../server/pairing.dart';
 import 'access_button.dart';
+import 'control_button.dart';
 import 'receive_panel.dart';
 import 'screen_button.dart';
 import 'send_panel.dart';
@@ -156,6 +157,7 @@ class _ScanPageState extends State<ScanPage> with WidgetsBindingObserver {
           const SizedBox(height: 8),
           ScreenButton(session: session),
           const AccessButton(),
+          const ControlButton(),
           ReceivePanel(session: session),
           SendPanel(session: session),
         ],

@@ -36,11 +36,26 @@ interface ScreenListener {
     fun onStopped(error: String?)
 }
 
+/** The real screen, and the video made from it. */
+class SharedScreen(val width: Int, val height: Int, val videoWidth: Int, val videoHeight: Int)
+
 /** Captures the screen and encodes it to H.264 (Annex B). */
 class ScreenService : Service() {
     companion object {
         var listener: ScreenListener? = null
         private var running: ScreenService? = null
+
+        /** Null when the screen is not shared. */
+        fun screen(): SharedScreen? {
+            val service = running ?: return null
+            val metrics = service.metrics()
+            return SharedScreen(
+                metrics.widthPixels,
+                metrics.heightPixels,
+                service.width,
+                service.height,
+            )
+        }
 
         fun requestKeyFrame() {
             running?.keyFrame()
@@ -223,7 +238,7 @@ class ScreenService : Service() {
             Notification.Builder(this)
         }
         return builder
-            .setSmallIcon(R.mipmap.ic_launcher)
+            .setSmallIcon(R.drawable.ic_notification)
             .setContentTitle("Flawless")
             .setContentText("Sharing your screen")
             .setOngoing(true)
