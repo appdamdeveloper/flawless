@@ -41,6 +41,17 @@ class MobileConnection {
   /// Completes when the connection ends for any reason.
   Future<void> get closed => _closed.future;
 
+  /// The computer's address that answered.
+  String get ip => _ip;
+  String _ip = '';
+
+  /// A second connection to the same computer, with the same certificate check.
+  static Future<SecureSocket> secureSocket(
+    String ip,
+    PairingInfo info, {
+    Duration timeout = const Duration(seconds: 4),
+  }) => _secureConnect(ip, info, timeout, () {});
+
   /// Does nothing after the connection has ended.
   void send(Message message) {
     if (!_closed.isCompleted) _socket.add(message.toFrame().encode());
@@ -78,7 +89,7 @@ class MobileConnection {
       } on TimeoutException {
         continue;
       }
-      final connection = MobileConnection._(socket, onText);
+      final connection = MobileConnection._(socket, onText).._ip = ip;
       try {
         await connection._greet(info.token, deviceName).timeout(timeout);
         connection._startHeartbeat(heartbeat);

@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'frame_codec.dart';
 
 /// Each kind uses its own TCP connection.
@@ -25,6 +27,12 @@ sealed class Message {
           text: _field<String>(m, 'text'),
           revision: _field<int>(m, 'revision'),
         ),
+      FileOffer.typeId => FileOffer(
+          name: _field<String>(m, 'name'),
+          size: _size(_field<int>(m, 'size')),
+        ),
+      FileChunk.typeId => FileChunk(frame.data),
+      FileResult.typeId => FileResult(_field<bool>(m, 'ok')),
       _ => throw ProtocolException('unknown type: ${frame.type}'),
     };
   }
@@ -33,6 +41,11 @@ sealed class Message {
     final value = meta[key];
     if (value is T) return value;
     throw ProtocolException('bad field: $key');
+  }
+
+  static int _size(int size) {
+    if (size >= 0) return size;
+    throw const ProtocolException('bad size');
   }
 
   static ChannelKind _channel(String name) {
@@ -117,4 +130,38 @@ class TextUpdate extends Message {
 
   @override
   Frame toFrame() => Frame(typeId, {'text': text, 'revision': revision});
+}
+
+/// Files channel: the file that the phone is about to send.
+class FileOffer extends Message {
+  const FileOffer({required this.name, required this.size});
+
+  static const int typeId = 7;
+  final String name;
+  final int size;
+
+  @override
+  Frame toFrame() => Frame(typeId, {'name': name, 'size': size});
+}
+
+/// The next piece of the offered file.
+class FileChunk extends Message {
+  const FileChunk(this.data);
+
+  static const int typeId = 8;
+  final Uint8List data;
+
+  @override
+  Frame toFrame() => Frame(typeId, const {}, data);
+}
+
+/// The computer's answer: whether the file is saved.
+class FileResult extends Message {
+  const FileResult(this.ok);
+
+  static const int typeId = 9;
+  final bool ok;
+
+  @override
+  Frame toFrame() => Frame(typeId, {'ok': ok});
 }

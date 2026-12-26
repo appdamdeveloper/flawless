@@ -2,11 +2,13 @@ import 'dart:io';
 
 import 'package:material_ui/material_ui.dart';
 
+import '../files/transfer_progress.dart';
 import '../security/server_certificate.dart';
 import '../server/desktop_server.dart';
 import '../server/pairing.dart';
 import 'pairing_view.dart';
 import 'text_box.dart';
+import 'transfer_tile.dart';
 
 class ServerPage extends StatefulWidget {
   const ServerPage({super.key});
@@ -24,6 +26,7 @@ class _ServerPageState extends State<ServerPage> {
   bool _hadClient = false;
   int? _port;
   String? _error;
+  TransferProgress? _transfer;
 
   @override
   void initState() {
@@ -32,6 +35,9 @@ class _ServerPageState extends State<ServerPage> {
       token: _token,
       deviceName: Platform.localHostname,
       certificate: _certificate,
+      onTransfer: (progress) {
+        if (mounted) setState(() => _transfer = progress);
+      },
       onClientsChanged: (names) {
         if (!mounted) return;
         setState(() {
@@ -124,6 +130,14 @@ class _ServerPageState extends State<ServerPage> {
                       ),
                     const SizedBox(height: 16),
                     _statusLine(),
+                    if (_transfer case final transfer?) ...[
+                      const SizedBox(height: 16),
+                      TransferTile(progress: transfer),
+                      if (transfer.done)
+                        SelectableText(
+                          'Saved in: ${_server.receiveFolder.path}',
+                        ),
+                    ],
                   ],
                 ),
               ),

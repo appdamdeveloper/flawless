@@ -36,6 +36,9 @@ class ConnectionSession {
 
   String serverName = '';
 
+  /// The address of the latest successful connection.
+  String lastIp = '';
+
   /// Why [state] is [LinkState.failed].
   String? error;
 
@@ -61,6 +64,7 @@ class ConnectionSession {
         if (_stopped) return connection.close();
         _connection = connection;
         serverName = connection.serverName;
+        lastIp = connection.ip;
         connectedBefore = true;
         wrongCertificates = 0;
         _attempt = 0;

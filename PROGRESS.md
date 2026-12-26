@@ -1,6 +1,6 @@
 # Flawless — التقدّم (يتحدّث آخر كل مرحلة)
 
-- المرحلة الحالية: 10 (إرسال ملف موبايل ← ديسكتوب) — لسه ما بدأتش
+- المرحلة الحالية: 10 (إرسال ملف موبايل ← ديسكتوب) — الكود اتسلّم، مستني تأكيد التجربة
 - المراحل المكتملة: 1، 2، 3، 4، 5، 6، 7، 8، 9
 - نظام اللابتوب: Windows
 - اسم الحزمة: com.appdam.flawless
@@ -73,3 +73,14 @@
 - DesktopServer.text و ConnectionSession.text ؛ MobileConnection.send() و onText
 - التعديل وقت الانقطاع بيتبعت بعد إعادة الاتصال
 - app/test/text_sync_test.dart
+
+## المرحلة 10
+- app/lib/files/file_source.dart: FileSource و PickedFile (قناة flawless/files، من غير نسخة في الكاش)
+- app/lib/files/transfer_progress.dart: TransferProgress
+- app/lib/client/file_sender.dart: FileSender (اتصال files لكل ملف، أجزاء 1MB)
+- app/lib/server/file_receiver.dart: FileReceiver و safeName و defaultReceiveFolder (Downloads\Flawless، ملف .part لحد ما يكمل)
+- app/lib/ui/send_panel.dart و transfer_tile.dart
+- MainActivity.kt: pick و read و close (ACTION_OPEN_DOCUMENT)
+- رسائل جديدة: FileOffer(7) و FileChunk(8) و FileResult(9)
+- DesktopServer: receiveFolder و onTransfer ؛ MobileConnection.ip و secureSocket()
+- app/test/file_transfer_test.dart
