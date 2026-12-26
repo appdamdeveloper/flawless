@@ -64,7 +64,7 @@ class _ServerPageState extends State<ServerPage> {
       appBar: AppBar(title: const Text('Flawless')),
       floatingActionButton: FloatingActionButton(
         onPressed: _refresh,
-        tooltip: 'تحديث العناوين',
+        tooltip: 'Refresh addresses',
         child: const Icon(Icons.refresh),
       ),
       body: Center(
@@ -73,11 +73,11 @@ class _ServerPageState extends State<ServerPage> {
           child: Column(
             children: [
               if (_error != null)
-                Text('السيرفر ما اشتغلش: $_error')
+                Text('Server failed to start: $_error')
               else if (port == null)
                 const CircularProgressIndicator()
               else if (_ips.isEmpty)
-                const Text('مفيش شبكة. وصّل بالهوت سبوت ودوس تحديث.')
+                const Text('No network. Connect to the hotspot, then press refresh.')
               else
                 PairingView(
                   info: PairingInfo(ips: _ips, port: port, token: _token),
@@ -85,8 +85,8 @@ class _ServerPageState extends State<ServerPage> {
               const SizedBox(height: 16),
               Text(
                 _clients.isEmpty
-                    ? 'مستني اتصال…'
-                    : 'متصل: ${_clients.join(' , ')}',
+                    ? 'Waiting for connection…'
+                    : 'Connected: ${_clients.join(' , ')}',
               ),
             ],
           ),

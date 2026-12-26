@@ -13,7 +13,7 @@ class PairingView extends StatelessWidget {
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
-        const Text('امسح الكود من الموبايل'),
+        const Text('Scan this code with your phone'),
         const SizedBox(height: 16),
         Container(
           color: Colors.white,
