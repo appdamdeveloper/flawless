@@ -1,4 +1,4 @@
-import 'package:material_ui/material_ui.dart';
+import 'package:material_ui/material_ui.dart' hide KeepAlive;
 import 'package:mobile_scanner/mobile_scanner.dart';
 
 import '../client/connection_session.dart';
