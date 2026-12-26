@@ -1,7 +1,9 @@
 import 'dart:io';
 
+import 'package:file_selector/file_selector.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../files/disk_file.dart';
 import '../files/transfer_progress.dart';
 import '../security/server_certificate.dart';
 import '../server/desktop_server.dart';
@@ -27,6 +29,8 @@ class _ServerPageState extends State<ServerPage> {
   int? _port;
   String? _error;
   TransferProgress? _transfer;
+  TransferProgress? _sent;
+  bool _sending = false;
 
   @override
   void initState() {
@@ -37,6 +41,9 @@ class _ServerPageState extends State<ServerPage> {
       certificate: _certificate,
       onTransfer: (progress) {
         if (mounted) setState(() => _transfer = progress);
+      },
+      onOutgoing: (progress) {
+        if (mounted) setState(() => _sent = progress);
       },
       onClientsChanged: (names) {
         if (!mounted) return;
@@ -64,6 +71,23 @@ class _ServerPageState extends State<ServerPage> {
   Future<void> _refresh() async {
     final ips = await localIps();
     if (mounted) setState(() => _ips = ips);
+  }
+
+  Future<void> _sendFile() async {
+    setState(() => _sending = true);
+    try {
+      final picked = await openFile();
+      if (picked == null || !mounted) return;
+      await _server.sendFile(await DiskFile.open(picked.path));
+    } on FileSystemException {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Cannot open this file.')),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _sending = false);
+    }
   }
 
   @override
@@ -130,6 +154,23 @@ class _ServerPageState extends State<ServerPage> {
                       ),
                     const SizedBox(height: 16),
                     _statusLine(),
+                    const SizedBox(height: 16),
+                    FilledButton.icon(
+                      onPressed: _sending || _clients.isEmpty
+                          ? null
+                          : _sendFile,
+                      icon: const Icon(Icons.send_to_mobile),
+                      label: const Text('Send file to phone'),
+                    ),
+                    if (_sent case final sent?) ...[
+                      const SizedBox(height: 16),
+                      TransferTile(progress: sent),
+                      if (!sent.finished)
+                        TextButton(
+                          onPressed: _server.cancelSend,
+                          child: const Text('Cancel sending'),
+                        ),
+                    ],
                     if (_transfer case final transfer?) ...[
                       const SizedBox(height: 16),
                       TransferTile(progress: transfer),

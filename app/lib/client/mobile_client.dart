@@ -27,10 +27,11 @@ class ConnectException implements Exception {
 
 /// An accepted control connection to the desktop.
 class MobileConnection {
-  MobileConnection._(this._socket, this._onText);
+  MobileConnection._(this._socket, this._onText, this._onFile);
 
   final Socket _socket;
   final void Function(TextUpdate update)? _onText;
+  final void Function(int id)? _onFile;
   final _closed = Completer<void>();
   String serverName = '';
   Timer? _heartbeat;
@@ -70,6 +71,7 @@ class MobileConnection {
     Duration timeout = const Duration(seconds: 4),
     Duration heartbeat = const Duration(seconds: 2),
     void Function(TextUpdate update)? onText,
+    void Function(int id)? onFile,
   }) async {
     var insecure = false;
     for (final ip in info.ips) {
@@ -89,7 +91,7 @@ class MobileConnection {
       } on TimeoutException {
         continue;
       }
-      final connection = MobileConnection._(socket, onText).._ip = ip;
+      final connection = MobileConnection._(socket, onText, onFile).._ip = ip;
       try {
         await connection._greet(info.token, deviceName).timeout(timeout);
         connection._startHeartbeat(heartbeat);
@@ -183,6 +185,7 @@ class MobileConnection {
             final message = Message.fromFrame(frame);
             if (welcome.isCompleted) {
               if (message is TextUpdate) _onText?.call(message);
+              if (message is FileReady) _onFile?.call(message.id);
               continue;
             }
             if (message is Welcome) {

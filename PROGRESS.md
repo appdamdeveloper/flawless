@@ -1,7 +1,9 @@
 # Flawless — التقدّم (يتحدّث آخر كل مرحلة)
 
-- المرحلة الحالية: 10 (إرسال ملف موبايل ← ديسكتوب) — الكود اتسلّم، مستني تأكيد التجربة
-- المراحل المكتملة: 1، 2، 3، 4، 5، 6، 7، 8، 9
+- المرحلة الحالية: 11 (الملفات، تكملة) — جزء الإرسال ديسكتوب ← موبايل (11أ) اتسلّم ومستني تأكيد التجربة
+- الباقي من 11: اختيار فولدر الاستقبال وحفظه، ملفات متعددة وفولدرات، سحب وإفلات
+- إجمالي المراحل بقى 20 (اتدمج الباقي، التفاصيل في HANDOFF.md)
+- المراحل المكتملة: 1، 2، 3، 4، 5، 6، 7، 8، 9، 10
 - نظام اللابتوب: Windows
 - اسم الحزمة: com.appdam.flawless
 - الريبو: appdamdeveloper/flawless (Private)
@@ -39,7 +41,7 @@
 - .github/workflows/test.yml: يشغّل flutter test
 - مكتبة qr 4.0.1
 - المرحلة 6: محتاجة إذن INTERNET في AndroidManifest الأساسي
-- واجهة التطبيق كلها إنجليزي (طلب المستخدم)؛ المرحلة 27 من غير عربي
+- واجهة التطبيق كلها إنجليزي (طلب المستخدم)؛ المرحلة 19 من غير عربي
 
 ## المرحلة 6
 
@@ -84,3 +86,14 @@
 - رسائل جديدة: FileOffer(7) و FileChunk(8) و FileResult(9)
 - DesktopServer: receiveFolder و onTransfer ؛ MobileConnection.ip و secureSocket()
 - app/test/file_transfer_test.dart
+
+## المرحلة 11أ
+- الديسكتوب يبعت FileReady(10) على قناة التحكم، والموبايل يفتح اتصال files ويبعت FileRequest(11)
+- app/lib/server/outgoing_file.dart: OutgoingFile
+- app/lib/client/file_downloader.dart: FileDownloader
+- app/lib/files/disk_file.dart: DiskFile ؛ file_sink.dart: FileSink و DownloadFile
+- app/lib/ui/receive_panel.dart، وزر الإرسال في server_page.dart
+- DesktopServer.sendFile و cancelSend و onOutgoing (ملف واحد، لأول موبايل متوصل)
+- MainActivity.kt: create و write و finish و discard (Downloads/Flawless؛ قبل أندرويد 10 فولدر التطبيق)
+- مكتبة file_selector 1.1.0 (فيها getDirectoryPath لباقي مرحلة 11)
+- app/test/download_test.dart

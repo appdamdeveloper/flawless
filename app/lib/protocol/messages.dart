@@ -33,6 +33,8 @@ sealed class Message {
         ),
       FileChunk.typeId => FileChunk(frame.data),
       FileResult.typeId => FileResult(_field<bool>(m, 'ok')),
+      FileReady.typeId => FileReady(_field<int>(m, 'id')),
+      FileRequest.typeId => FileRequest(_field<int>(m, 'id')),
       _ => throw ProtocolException('unknown type: ${frame.type}'),
     };
   }
@@ -132,7 +134,7 @@ class TextUpdate extends Message {
   Frame toFrame() => Frame(typeId, {'text': text, 'revision': revision});
 }
 
-/// Files channel: the file that the phone is about to send.
+/// Files channel: the file that the other side is about to send.
 class FileOffer extends Message {
   const FileOffer({required this.name, required this.size});
 
@@ -155,7 +157,7 @@ class FileChunk extends Message {
   Frame toFrame() => Frame(typeId, const {}, data);
 }
 
-/// The computer's answer: whether the file is saved.
+/// The receiver's answer: whether the file is saved.
 class FileResult extends Message {
   const FileResult(this.ok);
 
@@ -164,4 +166,26 @@ class FileResult extends Message {
 
   @override
   Frame toFrame() => Frame(typeId, {'ok': ok});
+}
+
+/// Control channel, computer to phone: a file is waiting.
+class FileReady extends Message {
+  const FileReady(this.id);
+
+  static const int typeId = 10;
+  final int id;
+
+  @override
+  Frame toFrame() => Frame(typeId, {'id': id});
+}
+
+/// Files channel, phone to computer: send me that file.
+class FileRequest extends Message {
+  const FileRequest(this.id);
+
+  static const int typeId = 11;
+  final int id;
+
+  @override
+  Frame toFrame() => Frame(typeId, {'id': id});
 }

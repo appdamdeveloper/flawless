@@ -3,6 +3,7 @@ import 'package:mobile_scanner/mobile_scanner.dart';
 
 import '../client/connection_session.dart';
 import '../server/pairing.dart';
+import 'receive_panel.dart';
 import 'send_panel.dart';
 import 'text_box.dart';
 
@@ -143,6 +144,7 @@ class _ScanPageState extends State<ScanPage> with WidgetsBindingObserver {
           const SizedBox(height: 8),
           Expanded(child: TextBox(shared: session.text)),
           const SizedBox(height: 8),
+          ReceivePanel(session: session),
           SendPanel(session: session),
         ],
       ),

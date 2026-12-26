@@ -21,6 +21,9 @@ class ConnectionSession {
   /// Lives as long as the session, so it survives reconnecting.
   final text = SharedText();
 
+  /// The computer wants to send a file.
+  void Function(int id)? onFile;
+
   final PairingInfo info;
   final String deviceName;
   final void Function()? onChanged;
@@ -60,6 +63,7 @@ class ConnectionSession {
           timeout: timeout,
           heartbeat: heartbeat,
           onText: (update) => text.accept(update, winsTie: true),
+          onFile: (id) => onFile?.call(id),
         );
         if (_stopped) return connection.close();
         _connection = connection;

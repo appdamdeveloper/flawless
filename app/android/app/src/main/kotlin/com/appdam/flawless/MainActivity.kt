@@ -1,13 +1,19 @@
 package com.appdam.flawless
 
 import android.app.Activity
+import android.content.ContentValues
 import android.content.Intent
 import android.net.Uri
+import android.os.Build
+import android.os.Environment
+import android.provider.MediaStore
 import android.provider.OpenableColumns
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
+import java.io.File
 import java.io.InputStream
+import java.io.OutputStream
 import java.util.concurrent.Executors
 
 private const val PICK_FILE = 1001
@@ -17,6 +23,11 @@ class MainActivity : FlutterActivity() {
     private val io = Executors.newSingleThreadExecutor()
     private var input: InputStream? = null
     private var picking: MethodChannel.Result? = null
+
+    // The file that is being received. Android 10+ uses a Uri, older a File.
+    private var output: OutputStream? = null
+    private var savingUri: Uri? = null
+    private var savingFile: File? = null
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
@@ -33,6 +44,19 @@ class MainActivity : FlutterActivity() {
                         input = null
                         null
                     }
+                    "create" -> {
+                        val name = call.arguments as String
+                        background(result) { create(name) }
+                    }
+                    "write" -> {
+                        val data = call.arguments as ByteArray
+                        background(result) {
+                            output!!.write(data)
+                            null
+                        }
+                    }
+                    "finish" -> background(result) { finishSaving() }
+                    "discard" -> background(result) { discard() }
                     else -> result.notImplemented()
                 }
             }
@@ -93,6 +117,69 @@ class MainActivity : FlutterActivity() {
             filled += count
         }
         return if (filled == max) buffer else buffer.copyOf(filled)
+    }
+
+    private fun create(name: String): Any? {
+        discard()
+        val safe = name.replace(Regex("[\\\\/:*?\"<>|\\x00-\\x1f]"), "_")
+            .trimStart('.')
+            .ifEmpty { "file" }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            val values = ContentValues().apply {
+                put(MediaStore.Downloads.DISPLAY_NAME, safe)
+                put(
+                    MediaStore.Downloads.RELATIVE_PATH,
+                    Environment.DIRECTORY_DOWNLOADS + "/Flawless",
+                )
+                put(MediaStore.Downloads.IS_PENDING, 1)
+            }
+            val uri = contentResolver.insert(
+                MediaStore.Downloads.EXTERNAL_CONTENT_URI,
+                values,
+            )!!
+            savingUri = uri
+            output = contentResolver.openOutputStream(uri)!!
+        } else {
+            // No storage permission: the app's own download folder.
+            val folder = getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS)!!
+            var file = File(folder, safe)
+            var i = 1
+            while (file.exists()) file = File(folder, "($i) $safe").also { i++ }
+            savingFile = file
+            output = file.outputStream()
+        }
+        return null
+    }
+
+    private fun finishSaving(): String {
+        output!!.close()
+        output = null
+        var name = savingFile?.name ?: "file"
+        val uri = savingUri
+        if (uri != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            val values = ContentValues().apply {
+                put(MediaStore.Downloads.IS_PENDING, 0)
+            }
+            contentResolver.update(uri, values, null, null)
+            // Android can rename a file that has the same name as another.
+            val column = arrayOf(MediaStore.Downloads.DISPLAY_NAME)
+            contentResolver.query(uri, column, null, null, null)?.use {
+                if (it.moveToFirst()) name = it.getString(0) ?: name
+            }
+        }
+        savingUri = null
+        savingFile = null
+        return name
+    }
+
+    private fun discard(): Any? {
+        output?.close()
+        output = null
+        savingUri?.let { contentResolver.delete(it, null, null) }
+        savingFile?.delete()
+        savingUri = null
+        savingFile = null
+        return null
     }
 
     private fun background(result: MethodChannel.Result, work: () -> Any?) {

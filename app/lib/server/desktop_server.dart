@@ -1,12 +1,14 @@
 import 'dart:async';
 import 'dart:io';
 
+import '../files/file_source.dart';
 import '../files/transfer_progress.dart';
 import '../protocol/frame_codec.dart';
 import '../protocol/messages.dart';
 import '../protocol/shared_text.dart';
 import '../security/server_certificate.dart';
 import 'file_receiver.dart';
+import 'outgoing_file.dart';
 
 class DesktopServer {
   DesktopServer({
@@ -16,6 +18,7 @@ class DesktopServer {
     this.onClientsChanged,
     this.idleTimeout = const Duration(seconds: 8),
     this.onTransfer,
+    this.onOutgoing,
     Directory? receiveFolder,
   }) : receiveFolder = receiveFolder ?? defaultReceiveFolder() {
     text.send = _broadcast;
@@ -25,6 +28,12 @@ class DesktopServer {
 
   final Directory receiveFolder;
   final void Function(TransferProgress progress)? onTransfer;
+
+  /// Progress of the file that goes to the phone.
+  final void Function(TransferProgress progress)? onOutgoing;
+
+  OutgoingFile? _outgoing;
+  int _fileId = 0;
 
   static const int defaultPort = 45454;
 
@@ -66,8 +75,36 @@ class DesktopServer {
     return server.port;
   }
 
+  /// Offers [source] to the first connected phone, one file at a time.
+  /// Completes when the transfer ends.
+  Future<void> sendFile(
+    FileSource source, {
+    Duration wait = const Duration(seconds: 15),
+  }) async {
+    if (_outgoing != null || _clients.isEmpty || _stopped) {
+      await source.close();
+      return;
+    }
+    final file = _outgoing = OutgoingFile(
+      source,
+      onProgress: (progress) {
+        if (!_stopped) onOutgoing?.call(progress);
+      },
+    );
+    _clients.keys.first.add(FileReady(++_fileId).toFrame().encode());
+    final timer = Timer(wait, () {
+      if (!file.started) file.stop('The phone did not respond.');
+    });
+    await file.done;
+    timer.cancel();
+    _outgoing = null;
+  }
+
+  void cancelSend() => _outgoing?.stop('Cancelled.');
+
   Future<void> stop() async {
     _stopped = true;
+    await _outgoing?.stop('Cancelled.');
     await _server?.close();
     for (final drop in _drops.values.toList()) {
       drop();
@@ -81,6 +118,7 @@ class DesktopServer {
     var isControl = false;
     Timer? idle;
     FileReceiver? receiver;
+    OutgoingFile? sending;
     late final StreamSubscription<List<int>> subscription;
     final helloTimeout = Timer(const Duration(seconds: 10), socket.destroy);
 
@@ -88,6 +126,7 @@ class DesktopServer {
       helloTimeout.cancel();
       idle?.cancel();
       receiver?.abort();
+      sending?.stop('The connection was lost.');
       _drops.remove(socket);
       socket.destroy();
       if (_clients.remove(socket) != null) _notify();
@@ -153,6 +192,20 @@ class DesktopServer {
                 receiver = FileReceiver(receiveFolder, onProgress: _transfer);
                 watch(fileTimeout);
               }
+            } else if (sending != null) {
+              if (message is! FileResult) return drop();
+              sending!.answer(message.ok);
+            } else if (message is FileRequest && receiver != null) {
+              // This files connection is for a download, not an upload.
+              final file = _outgoing;
+              if (file == null || file.started || message.id != _fileId) {
+                return drop();
+              }
+              receiver = null;
+              sending = file;
+              // The transfer has its own time limits.
+              idle?.cancel();
+              file.send(socket).whenComplete(drop);
             } else if (receiver != null) {
               fileMessages.add(message);
             } else if (message is Ping) {
