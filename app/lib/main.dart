@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:material_ui/material_ui.dart';
 
+import 'ui/scan_page.dart';
 import 'ui/server_page.dart';
 
 void main() {
@@ -20,9 +21,7 @@ class FlawlessApp extends StatelessWidget {
       ),
       home: Platform.isWindows
           ? const ServerPage()
-          : const Scaffold(
-              body: Center(child: Text('Flawless — QR scanning comes in step 6')),
-            ),
+          : const ScanPage(),
     );
   }
 }

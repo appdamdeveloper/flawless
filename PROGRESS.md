@@ -1,6 +1,6 @@
 # Flawless — التقدّم (يتحدّث آخر كل مرحلة)
 
-- المرحلة الحالية: 6 (مسح QR على الموبايل والاتصال)
+- المرحلة الحالية: 6 (مسح QR على الموبايل والاتصال) — مستنية التجربة
 - المراحل المكتملة: 1، 2، 3، 4، 5
 - نظام اللابتوب: Windows
 - اسم الحزمة: com.appdam.flawless
@@ -40,3 +40,11 @@
 - مكتبة qr 4.0.1
 - المرحلة 6: محتاجة إذن INTERNET في AndroidManifest الأساسي
 - واجهة التطبيق كلها إنجليزي (طلب المستخدم)؛ المرحلة 27 من غير عربي
+
+## المرحلة 6
+
+- app/lib/client/mobile_client.dart: MobileConnection.connect() و closed و close()
+- app/lib/ui/scan_page.dart: شاشة المسح على الموبايل
+- app/test/client_test.dart: اختبارات الاتصال
+- PairingInfo.decode() لقراءة الـ QR
+- مكتبة mobile_scanner 7.5.1، وأذونات INTERNET و CAMERA
