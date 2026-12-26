@@ -1,7 +1,7 @@
 # Flawless — التقدّم (يتحدّث آخر كل مرحلة)
 
-- المرحلة الحالية: 14ب (سحب وإفلات على فولدر الموبايل المفتوح) اتسلّمت ومستنية تأكيد التجربة
-- بعد نجاحها: 14ج (thumbnails والسحب من القايمة للابتوب)
+- المرحلة الحالية: 14ج و14د (thumbnails والسحب للابتوب) اتسلّموا ومستنيين تأكيد التجربة
+- بعد نجاحهم: 15 (لابتوب ↔ لابتوب)
 - إجمالي المراحل بقى 20 (اتدمج الباقي، التفاصيل في HANDOFF.md)
 - المراحل المكتملة: 1، 2، 3، 4، 5، 6، 7، 8، 9، 10، 11، 12، 13
 - نظام اللابتوب: Windows
@@ -166,3 +166,17 @@
 - MainActivity.create بيكتب في الفولدر ده (محتاج إذن الملفات) وبيعمل media scan
 - phone_files.dart فيها DropTarget، وبتاع server_page بيتقفل وهي مفتوحة
 - البروتوكول 6، بس لازم النسختين يتحدّثوا
+
+## المرحلة 14ج
+- protocolVersion = 7 (لازم النسختين يتحدّثوا مع بعض)
+- رسائل ThumbRequest(19) و ThumbResult(20) على قناة التحكم
+- Thumbnails.kt (قناة flawless/thumbs)، و app/lib/client/thumbnails.dart
+- app/lib/server/thumb_requests.dart و DesktopServer.phoneThumb و app/lib/ui/phone_thumb.dart
+- app/test/thumbnail_test.dart
+
+## المرحلة 14د
+- protocolVersion = 8 (لازم النسختين يتحدّثوا مع بعض)
+- PullRequest فيه id و FileOffer فيه pull، عشان الملف ينزل في الفولدر اللي اتسحب عليه
+- windows/runner/drop_folder.cpp (قناة flawless/drop): فولدر Explorer أو سطح المكتب تحت الماوس
+- من غير مكتبة جديدة: super_drag_and_drop اترفضت (مشاكل بناء أندرويد مع Gradle 9 / AGP 9)
+- شكل الماوس برة البرنامج مش بيتغير، والسحب على برامج تانية غير Explorer مش مدعوم

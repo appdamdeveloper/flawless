@@ -15,10 +15,10 @@ class PullQueue {
   FileSender? _sender;
   bool _stopped = false;
 
-  void add(String path) {
+  void add(String path, [int pull = 0]) {
     final parts = path.split('/').where((p) => p.isNotEmpty).toList();
     if (parts.isEmpty || parts.contains('..')) return;
-    _last = _last.then((_) => _send(parts)).catchError((Object _) {});
+    _last = _last.then((_) => _send(parts, pull)).catchError((Object _) {});
   }
 
   void stop() {
@@ -26,11 +26,11 @@ class PullQueue {
     _sender?.cancel();
   }
 
-  Future<void> _send(List<String> parts) async {
+  Future<void> _send(List<String> parts, int pull) async {
     if (_stopped) return;
     final full = [root, ...parts].join('/');
     if (!await FileSystemEntity.isDirectory(full)) {
-      await _sendOne(full, parts.last);
+      await _sendOne(full, parts.last, pull);
       return;
     }
     // A folder keeps its own name and what is inside it.
@@ -41,17 +41,18 @@ class PullQueue {
       if (item is! File || name.split('/').any((p) => p.startsWith('.'))) {
         continue;
       }
-      if (!await _sendOne(item.path, name)) return;
+      if (!await _sendOne(item.path, name, pull)) return;
     }
   }
 
-  Future<bool> _sendOne(String path, String name) async {
+  Future<bool> _sendOne(String path, String name, int pull) async {
     if (_stopped) return false;
     final file = await DiskFile.open(path, name: name);
     final sender = _sender = FileSender(
       session.info,
       ip: session.connection?.ip ?? session.lastIp,
       deviceName: session.deviceName,
+      pull: pull,
       currentIp: () => session.connection?.ip ?? session.lastIp,
     );
     var ok = false;

@@ -8,7 +8,10 @@ import '../protocol/messages.dart';
 
 /// Writes one incoming file. It is saved as "name.part" until it is complete.
 class FileReceiver {
-  FileReceiver(this.folder, {this.onProgress});
+  FileReceiver(this.folder, {this.onProgress, this.folderFor});
+
+  /// Another folder for a file that answers a pull, or null.
+  final Directory? Function(int pull)? folderFor;
 
   final Directory folder;
   final void Function(TransferProgress progress)? onProgress;
@@ -67,7 +70,10 @@ class FileReceiver {
         _size = message.size;
         _watch.start();
         _target = Directory(
-          [folder.path, ..._parts.take(_parts.length - 1)]
+          [
+            (folderFor?.call(message.pull) ?? folder).path,
+            ..._parts.take(_parts.length - 1),
+          ]
               .join(Platform.pathSeparator),
         );
         await _target.create(recursive: true);

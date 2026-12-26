@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:io';
+import 'dart:typed_data';
 
 import '../files/file_source.dart';
 import '../files/resume.dart';
@@ -11,6 +12,7 @@ import '../security/server_certificate.dart';
 import 'file_receiver.dart';
 import 'lane_room.dart';
 import 'outgoing_file.dart';
+import 'thumb_requests.dart';
 import 'uploads.dart';
 
 class DesktopServer {
@@ -134,10 +136,23 @@ class DesktopServer {
         .whenComplete(() => _lists.remove(id));
   }
 
+  final _thumbs = ThumbRequests();
+  final _pullFolders = <int, Directory>{};
+  int _pullId = 0;
+
+  /// A small JPEG of a phone file; empty when there is none.
+  Future<Uint8List> phoneThumb(String path) {
+    if (_clients.isEmpty || _stopped) return Future.value(Uint8List(0));
+    return _thumbs.ask(_clients.keys.first, path);
+  }
+
   /// Asks the phone to upload [path]; it arrives like any sent file.
-  bool pullFromPhone(String path) {
+  /// It is saved in [into], or in the receive folder.
+  bool pullFromPhone(String path, {Directory? into}) {
     if (_clients.isEmpty || _stopped) return false;
-    _clients.keys.first.add(PullRequest(path).toFrame().encode());
+    final id = ++_pullId;
+    if (into != null) _pullFolders[id] = into;
+    _clients.keys.first.add(PullRequest(path, id).toFrame().encode());
     return true;
   }
 
@@ -256,7 +271,11 @@ class DesktopServer {
                 _notify();
                 if (text.isUsed) send(text.update);
               } else if (message.channel == ChannelKind.files) {
-                receiver = FileReceiver(receiveFolder, onProgress: _transfer);
+                receiver = FileReceiver(
+                  receiveFolder,
+                  onProgress: _transfer,
+                  folderFor: (pull) => _pullFolders[pull],
+                );
                 watch(fileTimeout);
               }
             } else if (downloadLane) {
@@ -331,6 +350,8 @@ class DesktopServer {
               if (answer != null && !answer.isCompleted) {
                 answer.complete(message);
               }
+            } else if (message is ThumbResult && isControl) {
+              _thumbs.answer(message);
             } else if (message is TextUpdate && isControl) {
               if (text.accept(message, winsTie: false)) {
                 _broadcast(message, except: socket);

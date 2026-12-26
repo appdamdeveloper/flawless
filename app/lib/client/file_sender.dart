@@ -24,7 +24,11 @@ class FileSender {
     this.currentIp,
     this.retryDelay = const Duration(seconds: 2),
     this.giveUpAfter = defaultResumeWindow,
+    this.pull = 0,
   });
+
+  /// Set when the computer asked for this file.
+  final int pull;
 
   final PairingInfo info;
 
@@ -144,7 +148,9 @@ class FileSender {
       return 'The computer refused the file.';
     }
 
-    await write(FileOffer(name: source.name, size: source.size, id: _id));
+    await write(
+      FileOffer(name: source.name, size: source.size, id: _id, pull: pull),
+    );
     final first = await next().timeout(stallTimeout);
     if (first is FileResult) {
       // Saved just before the link dropped.

@@ -26,6 +26,8 @@ private const val PICK_FOLDER = 1002
 class MainActivity : FlutterActivity() {
     // Files are read here, away from the UI thread.
     private val io = Executors.newSingleThreadExecutor()
+    // Thumbnails must not wait for a file transfer.
+    private val thumbs = Executors.newSingleThreadExecutor()
     private var input: InputStream? = null
     private var picking: MethodChannel.Result? = null
 
@@ -45,6 +47,21 @@ class MainActivity : FlutterActivity() {
                         result.success(null)
                     }
                     else -> result.notImplemented()
+                }
+            }
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "flawless/thumbs")
+            .setMethodCallHandler { call, result ->
+                if (call.method != "make") {
+                    result.notImplemented()
+                } else {
+                    val path = call.arguments as String
+                    thumbs.execute {
+                        // Also catches OutOfMemoryError on a huge picture.
+                        val data = runCatching {
+                            if (hasAccess()) makeThumbnail(path) else null
+                        }.getOrNull()
+                        runOnUiThread { result.success(data) }
+                    }
                 }
             }
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "flawless/service")

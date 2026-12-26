@@ -1,9 +1,16 @@
+import 'dart:io';
+import 'dart:typed_data';
+
 import 'package:desktop_drop/desktop_drop.dart';
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../protocol/messages.dart';
 import '../server/desktop_server.dart';
 import '../server/outbox.dart';
+import 'phone_thumb.dart';
+
+const _dropChannel = MethodChannel('flawless/drop');
 
 /// A simple look into the phone's folders.
 class PhoneFiles extends StatefulWidget {
@@ -20,12 +27,18 @@ class _PhoneFilesState extends State<PhoneFiles> {
   String _path = '';
   String _note = '';
   bool _dragging = false;
+  final _thumbs = <String, Uint8List>{};
   late Future<ListResult> _list = widget.server.listPhone(_path);
 
   void _open(String path) => setState(() {
     _path = path;
     _list = widget.server.listPhone(path);
   });
+
+  void _refresh() {
+    _thumbs.clear();
+    _open(_path);
+  }
 
   String _child(String name) => _path.isEmpty ? name : '$_path/$name';
 
@@ -34,6 +47,23 @@ class _PhoneFilesState extends State<PhoneFiles> {
     setState(
       () => _note = sent
           ? 'Downloading $name. Close this window to see the progress.'
+          : 'No phone is connected.',
+    );
+  }
+
+  /// A row was released: download into the Explorer folder under the mouse.
+  Future<void> _dragOut(String name, String path) async {
+    final folder = await _dropChannel.invokeMethod<String>('folder');
+    // Null: released on this app.
+    if (folder == null || !mounted) return;
+    if (folder.isEmpty || !Directory(folder).existsSync()) {
+      setState(() => _note = 'Drop it on a File Explorer folder or desktop.');
+      return;
+    }
+    final sent = widget.server.pullFromPhone(path, into: Directory(folder));
+    setState(
+      () => _note = sent
+          ? 'Downloading $name to $folder'
           : 'No phone is connected.',
     );
   }
@@ -85,10 +115,23 @@ class _PhoneFilesState extends State<PhoneFiles> {
               itemBuilder: (context, i) {
                 final entry = result.entries[i];
                 final mb = (entry.size / (1024 * 1024)).toStringAsFixed(1);
-                return ListTile(
-                  leading: Icon(
-                    entry.isFolder ? Icons.folder : Icons.insert_drive_file,
-                  ),
+                final tile = ListTile(
+                  leading: !entry.isFolder && hasThumb(entry.name)
+                      ? PhoneThumb(
+                          // A row that shows another file starts again.
+                          key: ValueKey(_child(entry.name)),
+                          path: _child(entry.name),
+                          load: widget.server.phoneThumb,
+                          cache: _thumbs,
+                        )
+                      : SizedBox.square(
+                          dimension: 48,
+                          child: Icon(
+                            entry.isFolder
+                                ? Icons.folder
+                                : Icons.insert_drive_file,
+                          ),
+                        ),
                   title: Text(entry.name),
                   subtitle: entry.isFolder ? null : Text('$mb MB'),
                   trailing: IconButton(
@@ -99,6 +142,20 @@ class _PhoneFilesState extends State<PhoneFiles> {
                   onTap: entry.isFolder
                       ? () => _open(_child(entry.name))
                       : null,
+                );
+                final path = _child(entry.name);
+                return Draggable<String>(
+                  data: path,
+                  dragAnchorStrategy: pointerDragAnchorStrategy,
+                  feedback: Material(
+                    elevation: 4,
+                    child: Padding(
+                      padding: const EdgeInsets.all(8),
+                      child: Text(entry.name),
+                    ),
+                  ),
+                  onDraggableCanceled: (_, _) => _dragOut(entry.name, path),
+                  child: tile,
                 );
               },
             );
@@ -112,7 +169,7 @@ class _PhoneFilesState extends State<PhoneFiles> {
           onPressed: _path.isEmpty ? null : _up,
           child: const Text('Up'),
         ),
-        TextButton(onPressed: () => _open(_path), child: const Text('Refresh')),
+        TextButton(onPressed: _refresh, child: const Text('Refresh')),
         TextButton(
           onPressed: () => Navigator.pop(context),
           child: const Text('Close'),

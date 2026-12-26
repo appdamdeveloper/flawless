@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 
 import 'folder_list.dart';
+import 'thumbnails.dart';
 import '../protocol/frame_codec.dart';
 import '../protocol/messages.dart';
 import '../security/fingerprint.dart';
@@ -33,7 +34,7 @@ class MobileConnection {
   final Socket _socket;
   final void Function(TextUpdate update)? _onText;
   final void Function(int id)? _onFile;
-  void Function(String path)? _onPull;
+  void Function(String path, int id)? _onPull;
   final _closed = Completer<void>();
   String serverName = '';
   Timer? _heartbeat;
@@ -74,7 +75,7 @@ class MobileConnection {
     Duration heartbeat = const Duration(seconds: 2),
     void Function(TextUpdate update)? onText,
     void Function(int id)? onFile,
-    void Function(String path)? onPull,
+    void Function(String path, int id)? onPull,
   }) async {
     var insecure = false;
     for (final ip in info.ips) {
@@ -191,7 +192,14 @@ class MobileConnection {
             if (welcome.isCompleted) {
               if (message is TextUpdate) _onText?.call(message);
               if (message is FileReady) _onFile?.call(message.id);
-              if (message is PullRequest) _onPull?.call(message.path);
+              if (message is PullRequest) {
+                _onPull?.call(message.path, message.id);
+              }
+              if (message is ThumbRequest) {
+                phoneThumb(message).then((result) {
+                  if (!_closed.isCompleted) send(result);
+                });
+              }
               if (message is ListRequest) {
                 listPhoneFolder(message).then((result) {
                   if (!_closed.isCompleted) send(result);

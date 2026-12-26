@@ -31,6 +31,7 @@ sealed class Message {
           name: _field<String>(m, 'name'),
           size: _size(_field<int>(m, 'size')),
           id: _field<String>(m, 'id'),
+          pull: _field<int>(m, 'pull'),
         ),
       FileChunk.typeId => FileChunk(
           frame.data,
@@ -58,7 +59,15 @@ sealed class Message {
           _field<List<dynamic>>(m, 'entries').map(PhoneEntry.fromJson).toList(),
           _field<String>(m, 'error'),
         ),
-      PullRequest.typeId => PullRequest(_field<String>(m, 'path')),
+      PullRequest.typeId => PullRequest(
+          _field<String>(m, 'path'),
+          _field<int>(m, 'id'),
+        ),
+      ThumbRequest.typeId => ThumbRequest(
+          _field<int>(m, 'id'),
+          _field<String>(m, 'path'),
+        ),
+      ThumbResult.typeId => ThumbResult(_field<int>(m, 'id'), frame.data),
       _ => throw ProtocolException('unknown type: ${frame.type}'),
     };
   }
@@ -160,7 +169,15 @@ class TextUpdate extends Message {
 
 /// Files channel: the file that the other side is about to send.
 class FileOffer extends Message {
-  const FileOffer({required this.name, required this.size, this.id = ''});
+  const FileOffer({
+    required this.name,
+    required this.size,
+    this.id = '',
+    this.pull = 0,
+  });
+
+  /// The [PullRequest] that this file answers, or 0.
+  final int pull;
 
   static const int typeId = 7;
   final String name;
@@ -170,7 +187,10 @@ class FileOffer extends Message {
   final String id;
 
   @override
-  Frame toFrame() => Frame(typeId, {'name': name, 'size': size, 'id': id});
+  Frame toFrame() => Frame(
+    typeId,
+    {'name': name, 'size': size, 'id': id, 'pull': pull},
+  );
 }
 
 /// The next piece of the offered file.
@@ -318,7 +338,10 @@ class ListResult extends Message {
 
 /// Control channel, computer to phone: upload this file or folder to me.
 class PullRequest extends Message {
-  const PullRequest(this.path);
+  const PullRequest(this.path, [this.id = 0]);
+
+  /// The uploaded files carry it back in [FileOffer.pull].
+  final int id;
 
   static const int typeId = 18;
 
@@ -326,5 +349,31 @@ class PullRequest extends Message {
   final String path;
 
   @override
-  Frame toFrame() => Frame(typeId, {'path': path});
+  Frame toFrame() => Frame(typeId, {'path': path, 'id': id});
+}
+
+/// Control channel, computer to phone: a small picture of this file, please.
+class ThumbRequest extends Message {
+  const ThumbRequest(this.id, this.path);
+
+  static const int typeId = 19;
+  final int id;
+
+  /// Relative to the phone's storage, like [ListRequest.path].
+  final String path;
+
+  @override
+  Frame toFrame() => Frame(typeId, {'id': id, 'path': path});
+}
+
+/// The answer to a [ThumbRequest]: a JPEG, or empty when there is none.
+class ThumbResult extends Message {
+  const ThumbResult(this.id, this.data);
+
+  static const int typeId = 20;
+  final int id;
+  final Uint8List data;
+
+  @override
+  Frame toFrame() => Frame(typeId, {'id': id}, data);
 }
