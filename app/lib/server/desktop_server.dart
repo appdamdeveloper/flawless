@@ -12,6 +12,7 @@ import '../security/server_certificate.dart';
 import 'file_receiver.dart';
 import 'lane_room.dart';
 import 'outgoing_file.dart';
+import 'screen_monitor.dart';
 import 'thumb_requests.dart';
 import 'uploads.dart';
 
@@ -24,6 +25,8 @@ class DesktopServer {
     this.idleTimeout = const Duration(seconds: 8),
     this.onTransfer,
     this.onOutgoing,
+    this.onScreen,
+    this.onFrame,
     Directory? receiveFolder,
     this.resumeWindow = defaultResumeWindow,
   }) : receiveFolder = receiveFolder ?? defaultReceiveFolder() {
@@ -31,6 +34,21 @@ class DesktopServer {
   }
 
   final text = SharedText();
+
+  /// The phone's screen; null when sharing ends.
+  final void Function(ScreenStats? stats)? onScreen;
+  /// Every picture of the screen, starting with a key frame.
+  final void Function(VideoFrame frame)? onFrame;
+  late final _screen = ScreenMonitor((stats) {
+    if (!_stopped) onScreen?.call(stats);
+  });
+  Socket? _video;
+
+  /// Ends the screen sharing from this side.
+  void stopScreen() {
+    final video = _video;
+    if (video != null) _drops[video]?.call();
+  }
 
   /// How long an interrupted transfer waits for the phone.
   final Duration resumeWindow;
@@ -166,6 +184,7 @@ class DesktopServer {
       drop();
     }
     await _uploads.close();
+    _screen.stop();
   }
 
   void _handle(Socket socket) {
@@ -197,7 +216,15 @@ class DesktopServer {
       if (downloadLane) _room.leave(socket);
       _drops.remove(socket);
       socket.destroy();
-      if (_clients.remove(socket) != null) _notify();
+      if (_video == socket) {
+        _video = null;
+        _screen.stop();
+      }
+      if (_clients.remove(socket) != null) {
+        // No phone is left, so its video connection is dead too.
+        if (_clients.isEmpty) stopScreen();
+        _notify();
+      }
     }
 
     _drops[socket] = drop;
@@ -277,7 +304,14 @@ class DesktopServer {
                   folderFor: (pull) => _pullFolders[pull],
                 );
                 watch(fileTimeout);
+              } else {
+                // A newer connection replaces a half-dead one.
+                stopScreen();
+                _video = socket;
               }
+            } else if (_video == socket) {
+              if (message is! VideoFrame) return drop();
+              if (_screen.add(message)) onFrame?.call(message);
             } else if (downloadLane) {
               return drop();
             } else if (laneOf != null) {

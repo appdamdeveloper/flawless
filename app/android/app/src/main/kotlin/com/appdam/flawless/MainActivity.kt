@@ -6,6 +6,8 @@ import android.content.ContentValues
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.media.MediaScannerConnection
+import android.media.projection.MediaProjectionConfig
+import android.media.projection.MediaProjectionManager
 import android.net.Uri
 import android.os.Build
 import android.os.Environment
@@ -14,6 +16,7 @@ import android.provider.OpenableColumns
 import android.provider.Settings
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
+import io.flutter.plugin.common.EventChannel
 import io.flutter.plugin.common.MethodChannel
 import java.io.File
 import java.io.InputStream
@@ -22,6 +25,7 @@ import java.util.concurrent.Executors
 
 private const val PICK_FILE = 1001
 private const val PICK_FOLDER = 1002
+private const val SHARE_SCREEN = 1003
 
 class MainActivity : FlutterActivity() {
     // Files are read here, away from the UI thread.
@@ -38,6 +42,7 @@ class MainActivity : FlutterActivity() {
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        setUpScreen(flutterEngine)
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "flawless/access")
             .setMethodCallHandler { call, result ->
                 when (call.method) {
@@ -114,6 +119,75 @@ class MainActivity : FlutterActivity() {
             }
     }
 
+    private fun setUpScreen(flutterEngine: FlutterEngine) {
+        val messenger = flutterEngine.dartExecutor.binaryMessenger
+        MethodChannel(messenger, "flawless/screen").setMethodCallHandler { call, result ->
+            when (call.method) {
+                "start" -> {
+                    askScreen()
+                    result.success(null)
+                }
+                "stop" -> {
+                    stopService(Intent(this, ScreenService::class.java))
+                    result.success(null)
+                }
+                "keyFrame" -> {
+                    ScreenService.requestKeyFrame()
+                    result.success(null)
+                }
+                else -> result.notImplemented()
+            }
+        }
+        EventChannel(messenger, "flawless/screen_frames").setStreamHandler(
+            object : EventChannel.StreamHandler {
+                override fun onListen(arguments: Any?, events: EventChannel.EventSink) {
+                    ScreenService.listener = object : ScreenListener {
+                        override fun onFrame(
+                            data: ByteArray,
+                            key: Boolean,
+                            width: Int,
+                            height: Int,
+                        ) = events.success(
+                            mapOf("data" to data, "key" to key, "w" to width, "h" to height),
+                        )
+
+                        override fun onStopped(error: String?) =
+                            events.success(mapOf("stopped" to (error ?: "")))
+                    }
+                }
+
+                override fun onCancel(arguments: Any?) {
+                    ScreenService.listener = null
+                }
+            },
+        )
+    }
+
+    // Android asks for consent every time.
+    private fun askScreen() {
+        val manager = getSystemService(MediaProjectionManager::class.java)
+        val intent = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            // The whole screen, not a single app.
+            manager.createScreenCaptureIntent(MediaProjectionConfig.createConfigForDefaultDisplay())
+        } else {
+            manager.createScreenCaptureIntent()
+        }
+        startActivityForResult(intent, SHARE_SCREEN)
+    }
+
+    private fun shareScreen(resultCode: Int, data: Intent?) {
+        if (resultCode != Activity.RESULT_OK || data == null) {
+            ScreenService.listener?.onStopped("Screen sharing was not allowed.")
+            return
+        }
+        val intent = Intent(this, ScreenService::class.java).putExtra("data", data)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            startForegroundService(intent)
+        } else {
+            startService(intent)
+        }
+    }
+
     private fun hasAccess(): Boolean =
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             Environment.isExternalStorageManager()
@@ -157,6 +231,7 @@ class MainActivity : FlutterActivity() {
 
     override fun onDestroy() {
         stopKeepAlive()
+        stopService(Intent(this, ScreenService::class.java))
         super.onDestroy()
     }
 
@@ -183,6 +258,10 @@ class MainActivity : FlutterActivity() {
     }
 
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        if (requestCode == SHARE_SCREEN) {
+            shareScreen(resultCode, data)
+            return
+        }
         if (requestCode == PICK_FOLDER) {
             val result = picking ?: return
             picking = null

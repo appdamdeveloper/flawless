@@ -27,6 +27,9 @@ bool FlutterWindow::OnCreate() {
   RegisterPlugins(flutter_controller_->engine());
   drop_channel_ = CreateDropChannel(
       flutter_controller_->engine()->messenger(), GetHandle());
+  video_channel_ = CreateVideoChannel(
+      flutter_controller_->engine()->messenger(),
+      flutter_controller_->engine()->GetRegistrarForPlugin("FlawlessVideo"));
   SetChildContent(flutter_controller_->view()->GetNativeWindow());
 
   flutter_controller_->engine()->SetNextFrameCallback([&]() {
@@ -43,6 +46,7 @@ bool FlutterWindow::OnCreate() {
 
 void FlutterWindow::OnDestroy() {
   drop_channel_ = nullptr;
+  video_channel_ = nullptr;
   if (flutter_controller_) {
     flutter_controller_ = nullptr;
   }

@@ -1,9 +1,9 @@
 # Flawless — التقدّم (يتحدّث آخر كل مرحلة)
 
-- المرحلة الحالية: 15 (لابتوب ↔ لابتوب) اتسلّمت ومستنية تأكيد التجربة
-- بعد نجاحها: 16 (التقاط الشاشة وترميز H.264)
+- المرحلة الحالية: 16 و 17 اتسلّموا مع بعض ومستنيين تأكيد التجربة
+- بعد نجاحهم: 18 (التحكم)
 - إجمالي المراحل بقى 20 (اتدمج الباقي، التفاصيل في HANDOFF.md)
-- المراحل المكتملة: 1، 2، 3، 4، 5، 6، 7، 8، 9، 10، 11، 12، 13، 14
+- المراحل المكتملة: 1، 2، 3، 4، 5، 6، 7، 8، 9، 10، 11، 12، 13، 14، 15
 - نظام اللابتوب: Windows
 - اسم الحزمة: com.appdam.flawless
 - الريبو: appdamdeveloper/flawless (Private)
@@ -192,3 +192,20 @@
 - لو موبايل ولابتوب متوصلين مع بعض، الإرسال بيروح لأول واحد اتوصل
 - للمرحلة 19: رسائل نقل الملفات لسه بتقول phone حتى لو الطرف التاني لابتوب
 - ملف unzip.yml بيعمل push بتوكن GitHub، فلازم build و test يتشغلوا يدوي بعده
+
+## المرحلة 16
+- protocolVersion = 9 (لازم النسختين يتحدّثوا مع بعض)
+- رسالة VideoFrame(21) على قناة video (H.264 Annex B، و SPS/PPS قبل كل key frame)
+- ScreenService.kt (foreground نوع mediaProjection): 720p، حتى 60fps، 8Mbps، من غير B-frames
+- قنوات flawless/screen و flawless/screen_frames
+- app/lib/client/screen_share.dart و video_queue.dart (بيرمي الفريمات القديمة)
+- app/lib/ui/screen_button.dart (موبايل) 
+- app/test/screen_test.dart
+
+## المرحلة 17
+- البروتوكول 9 زي ما هو
+- windows/runner/video_view.cpp (قناة flawless/video): فك H.264 بـ Media Foundation (low latency) على thread لوحده، و PixelBuffer texture
+- app/lib/server/screen_monitor.dart (أرقام) و app/lib/ui/screen_player.dart و screen_view.dart
+- التسجيل في ملف اتشال
+- قياس التأخير: stopwatch على الموبايل وصورة للشاشتين (الهدف أقل من 150ms)؛ النتيجة لسه ما اتسجلتش
+- لسه: أولوية الفيديو على الملفات (تتظبط بعد القياس)

@@ -11,9 +11,12 @@ import '../server/desktop_server.dart';
 import 'phone_files.dart';
 import '../server/outbox.dart';
 import '../server/pairing.dart';
+import '../server/screen_monitor.dart';
 import '../server/settings.dart';
 import 'connect_page.dart';
 import 'pairing_view.dart';
+import 'screen_player.dart';
+import 'screen_view.dart';
 import 'send_to_phone.dart';
 import 'server_transfers.dart';
 import 'status_line.dart';
@@ -43,6 +46,8 @@ class _ServerPageState extends State<ServerPage> {
   String? _error;
   TransferProgress? _transfer;
   TransferProgress? _sent;
+  ScreenStats? _screen;
+  final _player = ScreenPlayer();
 
   @override
   void initState() {
@@ -57,6 +62,11 @@ class _ServerPageState extends State<ServerPage> {
       },
       onOutgoing: (progress) {
         if (mounted) setState(() => _sent = progress);
+      },
+      onFrame: _player.add,
+      onScreen: (stats) {
+        if (stats == null) _player.close();
+        if (mounted) setState(() => _screen = stats);
       },
       onClientsChanged: (names) {
         if (!mounted) return;
@@ -129,6 +139,7 @@ class _ServerPageState extends State<ServerPage> {
   void dispose() {
     _outbox.cancel();
     _server.stop();
+    _player.close();
     super.dispose();
   }
 
@@ -239,6 +250,14 @@ class _ServerPageState extends State<ServerPage> {
               ),
             ),
           ),
+          if (_screen != null)
+            Expanded(
+              child: ScreenView(
+                player: _player,
+                stats: _screen!,
+                onStop: _server.stopScreen,
+              ),
+            ),
           Expanded(
             child: Padding(
               padding: const EdgeInsets.all(16),

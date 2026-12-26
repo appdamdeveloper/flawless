@@ -68,6 +68,12 @@ sealed class Message {
           _field<String>(m, 'path'),
         ),
       ThumbResult.typeId => ThumbResult(_field<int>(m, 'id'), frame.data),
+      VideoFrame.typeId => VideoFrame(
+          frame.data,
+          key: _field<bool>(m, 'key'),
+          width: _size(_field<int>(m, 'w')),
+          height: _size(_field<int>(m, 'h')),
+        ),
       _ => throw ProtocolException('unknown type: ${frame.type}'),
     };
   }
@@ -376,4 +382,25 @@ class ThumbResult extends Message {
 
   @override
   Frame toFrame() => Frame(typeId, {'id': id}, data);
+}
+
+/// Video channel, phone to computer: one H.264 picture (Annex B).
+/// A key frame starts with SPS and PPS.
+class VideoFrame extends Message {
+  const VideoFrame(
+    this.data, {
+    required this.key,
+    required this.width,
+    required this.height,
+  });
+
+  static const int typeId = 21;
+  final Uint8List data;
+  final bool key;
+  final int width;
+  final int height;
+
+  @override
+  Frame toFrame() =>
+      Frame(typeId, {'key': key, 'w': width, 'h': height}, data);
 }

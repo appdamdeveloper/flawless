@@ -7,6 +7,7 @@
 #include <memory>
 
 #include "drop_folder.h"
+#include "video_view.h"
 #include "win32_window.h"
 
 // A window that does nothing but host a Flutter view.
@@ -33,6 +34,10 @@ class FlutterWindow : public Win32Window {
   // Finds the folder where a dragged file was released.
   std::unique_ptr<flutter::MethodChannel<flutter::EncodableValue>>
       drop_channel_;
+
+  // Shows the phone's screen.
+  std::unique_ptr<flutter::MethodChannel<flutter::EncodableValue>>
+      video_channel_;
 };
 
 #endif  // RUNNER_FLUTTER_WINDOW_H_

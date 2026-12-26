@@ -11,6 +11,7 @@ add_executable(${BINARY_NAME} WIN32
   "flutter_window.cpp"
   "main.cpp"
   "utils.cpp"
+  "video_view.cpp"
   "win32_window.cpp"
   "${FLUTTER_MANAGED_DIR}/generated_plugin_registrant.cc"
   "Runner.rc"
@@ -37,6 +38,10 @@ target_link_libraries(${BINARY_NAME} PRIVATE flutter flutter_wrapper_app)
 target_link_libraries(${BINARY_NAME} PRIVATE "dwmapi.lib")
 target_link_libraries(${BINARY_NAME} PRIVATE
   "ole32.lib" "oleaut32.lib" "shell32.lib" "shlwapi.lib" "uuid.lib")
+target_link_libraries(${BINARY_NAME} PRIVATE
+  "mfplat.lib" "mfuuid.lib" "wmcodecdspuuid.lib")
+# Warnings from the Media Foundation code must not stop the build.
+set_source_files_properties("video_view.cpp" PROPERTIES COMPILE_OPTIONS "/WX-")
 target_include_directories(${BINARY_NAME} PRIVATE "${CMAKE_SOURCE_DIR}")
 
 # Run the Flutter tool portions of the build. This must not be removed.
