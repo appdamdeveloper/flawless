@@ -5,6 +5,12 @@ class KeepAlive {
   static const _channel = MethodChannel('flawless/service');
   static bool _on = false;
 
+  static void onDisconnect(void Function() disconnect) {
+    _channel.setMethodCallHandler((call) async {
+      if (call.method == 'disconnect') disconnect();
+    });
+  }
+
   static Future<void> set(bool on) async {
     if (on == _on) return;
     _on = on;

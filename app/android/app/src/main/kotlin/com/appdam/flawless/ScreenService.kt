@@ -28,6 +28,8 @@ private const val CHANNEL = "screen"
 private const val NOTIFICATION = 2
 private const val SHORT_SIDE = 720
 private const val BIT_RATE = 8_000_000
+// While files are moving.
+private const val LOW_BIT_RATE = 2_000_000
 private const val FPS = 60
 
 /** Where the frames go. Always called on the main thread. */
@@ -44,6 +46,15 @@ class ScreenService : Service() {
     companion object {
         var listener: ScreenListener? = null
         private var running: ScreenService? = null
+        private var lowRate = false
+
+        /** Kept for a sharing that has not started yet. */
+        fun setLowRate(low: Boolean) {
+            lowRate = low
+            running?.applyRate()
+        }
+
+        private fun rate() = if (lowRate) LOW_BIT_RATE else BIT_RATE
 
         /** Null when the screen is not shared. */
         fun screen(): SharedScreen? {
@@ -131,7 +142,7 @@ class ScreenService : Service() {
                 MediaFormat.KEY_COLOR_FORMAT,
                 MediaCodecInfo.CodecCapabilities.COLOR_FormatSurface,
             )
-            setInteger(MediaFormat.KEY_BIT_RATE, BIT_RATE)
+            setInteger(MediaFormat.KEY_BIT_RATE, rate())
             setInteger(MediaFormat.KEY_FRAME_RATE, FPS)
             setInteger(MediaFormat.KEY_I_FRAME_INTERVAL, 2)
             // A still screen sends no new frames by itself.
@@ -207,6 +218,14 @@ class ScreenService : Service() {
         }
     }
 
+    private fun applyRate() {
+        runCatching {
+            codec?.setParameters(
+                Bundle().apply { putInt(MediaCodec.PARAMETER_KEY_VIDEO_BITRATE, rate()) },
+            )
+        }
+    }
+
     private fun releaseCodec() {
         val old = codec ?: return
         codec = null
@@ -245,8 +264,9 @@ class ScreenService : Service() {
             .build()
     }
 
+    // Swiped from the recents: the sharing goes on only while connected.
     override fun onTaskRemoved(rootIntent: Intent?) {
-        stopSelf()
+        if (!FlawlessEngine.keep) stopSelf()
     }
 
     override fun onDestroy() {

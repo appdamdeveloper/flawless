@@ -8,6 +8,7 @@ import '../files/file_sink.dart';
 import '../files/lanes.dart';
 import '../files/resume.dart';
 import '../files/transfer_progress.dart';
+import '../files/transfers.dart';
 import '../protocol/frame_codec.dart';
 import '../protocol/messages.dart';
 import '../server/pairing.dart';
@@ -81,6 +82,7 @@ class FileDownloader {
     _onProgress = onProgress;
     _watch.start();
     _stalled.start();
+    Transfers.begin();
     try {
       while (!_cancelled) {
         try {
@@ -108,6 +110,7 @@ class FileDownloader {
       }
       _report(error: 'Cancelled.');
     } finally {
+      Transfers.end();
       // A cancel closes the socket itself, after its message is sent.
       if (!_cancelled) _socket?.destroy();
       _closeLanes();

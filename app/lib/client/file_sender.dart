@@ -9,6 +9,7 @@ import '../files/file_source.dart';
 import '../files/lanes.dart';
 import '../files/resume.dart';
 import '../files/transfer_progress.dart';
+import '../files/transfers.dart';
 import '../protocol/frame_codec.dart';
 import '../protocol/messages.dart';
 import '../server/pairing.dart';
@@ -75,6 +76,7 @@ class FileSender {
     _onProgress = onProgress;
     _watch.start();
     _stalled.start();
+    Transfers.begin();
     try {
       _report();
       while (!_cancelled) {
@@ -97,6 +99,7 @@ class FileSender {
       }
       _report(error: 'Cancelled.');
     } finally {
+      Transfers.end();
       _kill?.cancel();
       _disconnect();
       try {

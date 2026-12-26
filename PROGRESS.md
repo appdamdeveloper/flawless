@@ -239,3 +239,13 @@
 - إفصاح Accessibility قبل فتح الإعدادات
 - app/windows/installer.iss و app/test/update_test.dart و PLAY.md
 - حدود: الـ Installer مش موقّع (SmartScreen هيحذّر)، واللي معاه توكن ريبو الإصدارات يقدر ينشر تحديث
+
+## الدفعة الجديدة (HANDOFF 26 ديسمبر 2026)
+- المرحلة 1 (الاتصال في الخلفية) اتسلّمت في flawless-16.zip، لسه ما اتعملهاش compile ولا تجربة
+- FlawlessEngine.kt (engine واحد) و Channels.kt و PhoneFiles.kt و Access.kt، و MainActivity.kt بقى للـ Activity بس
+- app/lib/client/app_link.dart: الـ session على مستوى التطبيق
+- القطع: زرار Disconnect في الإشعار أو في التطبيق
+- التالي بعد التأكيد: المرحلة 2 (Share)
+- المرحلة 3 (شكل صفحة الـ Scan: ui/scan_frame.dart و assets/wordmark.png) والمرحلة 4 (خلفية الأيقونة #D6D9DE) اتسلّموا في flawless-18.zip، لسه ما اتجربوش
+- المرحلة 2 (Share) متأجلة لحد تأكيد تجربة المرحلة 1
+- أولوية النقل على الفيديو: جودة العرض 2Mbps طول ما فيه ملف بيتنقل (files/transfers.dart)، flawless-19.zip، لسه ما اتجربتش

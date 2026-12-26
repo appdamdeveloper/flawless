@@ -4,6 +4,7 @@ import 'dart:typed_data';
 
 import 'package:flutter/services.dart';
 
+import '../files/transfers.dart';
 import '../protocol/frame_codec.dart';
 import '../protocol/messages.dart';
 import 'connection_session.dart';
@@ -45,11 +46,16 @@ class ScreenShare {
         requestKeyFrame: () => _channel.invokeMethod<void>('keyFrame'),
       );
       _events = _frames.receiveBroadcastStream().listen(_onEvent);
+      Transfers.onChanged = _makeRoom;
+      _makeRoom(Transfers.busy);
       await _channel.invokeMethod<void>('start');
     } on Exception {
       stop('Could not start screen sharing.');
     }
   }
+
+  /// Files go first: the video uses less of the network while they move.
+  void _makeRoom(bool busy) => _channel.invokeMethod<void>('lowRate', busy);
 
   Future<void> _greet(SecureSocket socket) {
     final welcome = Completer<void>();
@@ -106,6 +112,7 @@ class ScreenShare {
   void stop([String error = '']) {
     if (_stopped) return;
     _stopped = true;
+    if (Transfers.onChanged == _makeRoom) Transfers.onChanged = null;
     _queue?.close();
     _events?.cancel();
     _socket?.destroy();

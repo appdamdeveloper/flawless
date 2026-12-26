@@ -15,6 +15,7 @@ import android.os.PowerManager
 
 private const val CHANNEL = "connection"
 private const val NOTIFICATION = 1
+private const val DISCONNECT = "com.appdam.flawless.DISCONNECT"
 
 /** Keeps the app, the CPU and Wi-Fi awake while a computer is connected. */
 class KeepAliveService : Service() {
@@ -24,6 +25,11 @@ class KeepAliveService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        if (intent?.action == DISCONNECT) {
+            // Dart closes the connection, then stops this service.
+            if (!FlawlessEngine.disconnect(this)) stopSelf()
+            return START_NOT_STICKY
+        }
         try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                 startForeground(
@@ -38,7 +44,7 @@ class KeepAliveService : Service() {
         } catch (e: Exception) {
             stopSelf()
         }
-        // The connection lives in the activity: nothing to restart alone.
+        // The connection lives in the Dart code: nothing to restart alone.
         return START_NOT_STICKY
     }
 
@@ -58,6 +64,20 @@ class KeepAliveService : Service() {
             Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
             PendingIntent.FLAG_IMMUTABLE,
         )
+        val disconnect = PendingIntent.getService(
+            this,
+            1,
+            Intent(this, KeepAliveService::class.java).setAction(DISCONNECT),
+            PendingIntent.FLAG_IMMUTABLE,
+        )
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            builder.setForegroundServiceBehavior(Notification.FOREGROUND_SERVICE_IMMEDIATE)
+        }
+        @Suppress("DEPRECATION")
+        builder.addAction(
+            Notification.Action.Builder(R.drawable.ic_notification, "Disconnect", disconnect)
+                .build(),
+        )
         return builder
             .setSmallIcon(R.drawable.ic_notification)
             .setContentTitle("Flawless")
@@ -76,10 +96,6 @@ class KeepAliveService : Service() {
         wifi = (applicationContext.getSystemService(Context.WIFI_SERVICE) as WifiManager)
             .createWifiLock(WifiManager.WIFI_MODE_FULL_HIGH_PERF, "flawless:transfer")
             .apply { acquire() }
-    }
-
-    override fun onTaskRemoved(rootIntent: Intent?) {
-        stopSelf()
     }
 
     override fun onDestroy() {
