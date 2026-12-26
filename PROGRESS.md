@@ -1,7 +1,7 @@
 # Flawless — التقدّم (يتحدّث آخر كل مرحلة)
 
-- المرحلة الحالية: 6 (مسح QR على الموبايل والاتصال) — مستنية التجربة
-- المراحل المكتملة: 1، 2، 3، 4، 5
+- المرحلة الحالية: 7 (TLS والتحقق من البصمة والتوكن) — مستنية التجربة
+- المراحل المكتملة: 1، 2، 3، 4، 5، 6
 - نظام اللابتوب: Windows
 - اسم الحزمة: com.appdam.flawless
 - الريبو: appdamdeveloper/flawless (Private)
@@ -48,3 +48,12 @@
 - app/test/client_test.dart: اختبارات الاتصال
 - PairingInfo.decode() لقراءة الـ QR
 - مكتبة mobile_scanner 7.5.1، وأذونات INTERNET و CAMERA
+
+## المرحلة 7
+- app/lib/security/server_certificate.dart: ServerCertificate.generate() (ECDSA P-256، جديدة كل تشغيل) و context()
+- app/lib/security/fingerprint.dart: certificateFingerprint(der) = SHA-256 hex
+- DesktopServer بقى SecureServerSocket وبياخد certificate
+- MobileConnection بيقبل بس الشهادة اللي بصمتها في الـ QR
+- PairingInfo.fingerprint إجباري (64 حرف)
+- مكتبات: basic_utils 5.8.2 ، crypto 3.0.7 (pubspec.lock بيتحدّث في الـ CI بس)
+- أي قناة جديدة (files, video) لازم تتفتح بنفس الاتصال المثبّت (_secureConnect)
