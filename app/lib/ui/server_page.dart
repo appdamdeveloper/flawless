@@ -21,6 +21,7 @@ import 'send_to_phone.dart';
 import 'server_transfers.dart';
 import 'status_line.dart';
 import 'text_box.dart';
+import 'theme.dart';
 import 'update_prompt.dart';
 
 class ServerPage extends StatefulWidget {
@@ -171,7 +172,7 @@ class _ServerPageState extends State<ServerPage> {
     final port = _port;
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Flawless'),
+        title: const Brand(),
         actions: [
           TextButton.icon(
             onPressed: _connectToComputer,
@@ -203,10 +204,17 @@ class _ServerPageState extends State<ServerPage> {
         onDragEntered: (_) => setState(() => _dragging = true),
         onDragExited: (_) => setState(() => _dragging = false),
         onDragDone: _dropped,
-        child: Container(
-          foregroundDecoration: _dragging
-              ? BoxDecoration(border: Border.all(color: Colors.blue, width: 4))
-              : null,
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 200),
+          foregroundDecoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(24),
+            border: Border.all(
+              color: _dragging
+                  ? Theme.of(context).colorScheme.primary
+                  : Colors.transparent,
+              width: 3,
+            ),
+          ),
           child: Row(
         children: [
           Expanded(
@@ -225,14 +233,14 @@ class _ServerPageState extends State<ServerPage> {
                         'refresh.',
                       )
                     else
-                      PairingView(
+                      Panel(child: PairingView(
                         info: PairingInfo(
                           ips: _ips,
                           port: port,
                           token: _token,
                           fingerprint: _certificate.fingerprint,
                         ),
-                      ),
+                      )),
                     const SizedBox(height: 16),
                     _statusLine(),
                     const SizedBox(height: 16),
@@ -268,7 +276,7 @@ class _ServerPageState extends State<ServerPage> {
             Expanded(
               child: Padding(
                 padding: const EdgeInsets.all(16),
-                child: TextBox(shared: _server.text),
+                child: Panel(child: TextBox(shared: _server.text)),
             ),
           ),
         ],

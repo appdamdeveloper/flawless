@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../server/computer_code.dart';
+import 'theme.dart';
 import '../server/pairing.dart';
 
 /// Where the user types the address and the code of the other computer.
@@ -43,8 +44,9 @@ class _ConnectFormState extends State<ConnectForm> {
       child: SingleChildScrollView(
         padding: const EdgeInsets.all(16),
         child: SizedBox(
-          width: 420,
-          child: Column(
+          width: 460,
+          child: Panel(child: Column(
+            mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               const Text(
@@ -75,7 +77,7 @@ class _ConnectFormState extends State<ConnectForm> {
                 Text(error, style: const TextStyle(color: Colors.red)),
               ],
             ],
-          ),
+          )),
         ),
       ),
     );

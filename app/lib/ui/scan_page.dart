@@ -9,6 +9,7 @@ import 'control_button.dart';
 import 'receive_panel.dart';
 import 'screen_button.dart';
 import 'send_panel.dart';
+import 'theme.dart';
 import 'text_box.dart';
 
 class ScanPage extends StatefulWidget {
@@ -79,8 +80,15 @@ class _ScanPageState extends State<ScanPage> with WidgetsBindingObserver {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('Flawless')),
-      body: _body(),
+      appBar: AppBar(title: const Brand()),
+      body: Swap(
+        child: KeyedSubtree(
+          key: ValueKey((_session?.state == LinkState.reconnecting
+              ? LinkState.connected
+              : _session?.state, _message)),
+          child: _body(),
+        ),
+      ),
     );
   }
 
@@ -93,7 +101,7 @@ class _ScanPageState extends State<ScanPage> with WidgetsBindingObserver {
         FilledButton(onPressed: _reset, child: const Text('Scan again')),
       ]);
     }
-    return MobileScanner(
+    final scanner = MobileScanner(
       onDetect: _onDetect,
       errorBuilder: (context, error) => const Center(
         child: Padding(
@@ -103,6 +111,24 @@ class _ScanPageState extends State<ScanPage> with WidgetsBindingObserver {
             textAlign: TextAlign.center,
           ),
         ),
+      ),
+    );
+    return Padding(
+      padding: const EdgeInsets.all(16),
+      child: Column(
+        children: [
+          Expanded(
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(28),
+              child: SizedBox.expand(child: scanner),
+            ),
+          ),
+          const SizedBox(height: 16),
+          const Text(
+            'Point the camera at the code on your computer',
+            textAlign: TextAlign.center,
+          ),
+        ],
       ),
     );
   }

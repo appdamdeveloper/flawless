@@ -25,7 +25,12 @@ class TransferTile extends StatelessWidget {
       children: [
         Text(p.name, maxLines: 1, overflow: TextOverflow.ellipsis),
         const SizedBox(height: 4),
-        LinearProgressIndicator(value: p.fraction),
+        TweenAnimationBuilder<double>(
+          key: ValueKey(p.name),
+          tween: Tween<double>(end: p.fraction.toDouble()),
+          duration: const Duration(milliseconds: 250),
+          builder: (context, value, _) => LinearProgressIndicator(value: value),
+        ),
         const SizedBox(height: 4),
         Text(
           status,

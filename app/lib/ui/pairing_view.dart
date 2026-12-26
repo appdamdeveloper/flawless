@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:qr/qr.dart';
 
 import '../server/computer_code.dart';
+import 'theme.dart';
 import '../server/pairing.dart';
 
 class PairingView extends StatelessWidget {
@@ -17,7 +18,10 @@ class PairingView extends StatelessWidget {
         const Text('Scan this code with your phone'),
         const SizedBox(height: 16),
         Container(
-          color: Colors.white,
+          decoration: BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.circular(20),
+          ),
           padding: const EdgeInsets.all(20),
           child: CustomPaint(
             size: const Size.square(260),

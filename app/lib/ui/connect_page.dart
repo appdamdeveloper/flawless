@@ -11,6 +11,7 @@ import 'connect_form.dart';
 import 'send_to_phone.dart';
 import 'status_line.dart';
 import 'text_box.dart';
+import 'theme.dart';
 import 'transfer_tile.dart';
 
 /// Connects this computer to another computer. Going back disconnects.
@@ -87,10 +88,12 @@ class _ConnectPageState extends State<ConnectPage> {
     final link = _link;
     return Scaffold(
       appBar: AppBar(title: const Text('Connect to a computer')),
-      body: link == null
+      body: Swap(
+        child: link == null
           ? ConnectForm(onConnect: _connect, error: _error)
           : link.session.state == LinkState.connecting
           ? Center(
+              key: const ValueKey('connecting'),
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
@@ -103,7 +106,8 @@ class _ConnectPageState extends State<ConnectPage> {
                 ],
               ),
             )
-          : _connected(link),
+          : KeyedSubtree(key: ObjectKey(link), child: _connected(link)),
+      ),
     );
   }
 
@@ -171,7 +175,9 @@ class _ConnectPageState extends State<ConnectPage> {
           Expanded(
             child: Padding(
               padding: const EdgeInsets.all(16),
-              child: TextBox(key: ObjectKey(link), shared: link.session.text),
+              child: Panel(
+                child: TextBox(key: ObjectKey(link), shared: link.session.text),
+              ),
             ),
           ),
         ],
