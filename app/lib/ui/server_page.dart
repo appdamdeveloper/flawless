@@ -20,6 +20,7 @@ class _ServerPageState extends State<ServerPage> {
   late final DesktopServer _server;
   List<String> _ips = [];
   List<String> _clients = [];
+  bool _hadClient = false;
   int? _port;
   String? _error;
 
@@ -31,7 +32,11 @@ class _ServerPageState extends State<ServerPage> {
       deviceName: Platform.localHostname,
       certificate: _certificate,
       onClientsChanged: (names) {
-        if (mounted) setState(() => _clients = names);
+        if (!mounted) return;
+        setState(() {
+          _clients = names;
+          _hadClient = _hadClient || names.isNotEmpty;
+        });
       },
     );
     _start();
@@ -58,6 +63,22 @@ class _ServerPageState extends State<ServerPage> {
   void dispose() {
     _server.stop();
     super.dispose();
+  }
+
+  Widget _statusLine() {
+    final (color, text) = _clients.isNotEmpty
+        ? (Colors.green, 'Connected: ${_clients.join(' , ')}')
+        : _hadClient
+        ? (Colors.orange, 'Phone disconnected. Waiting for it to return…')
+        : (Colors.grey, 'Waiting for connection…');
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Icon(Icons.circle, size: 12, color: color),
+        const SizedBox(width: 8),
+        Flexible(child: Text(text)),
+      ],
+    );
   }
 
   @override
@@ -93,11 +114,7 @@ class _ServerPageState extends State<ServerPage> {
                   ),
                 ),
               const SizedBox(height: 16),
-              Text(
-                _clients.isEmpty
-                    ? 'Waiting for connection…'
-                    : 'Connected: ${_clients.join(' , ')}',
-              ),
+              _statusLine(),
             ],
           ),
         ),

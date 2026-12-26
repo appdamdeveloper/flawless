@@ -7,9 +7,19 @@ import '../security/fingerprint.dart';
 import '../server/pairing.dart';
 
 class ConnectException implements Exception {
-  const ConnectException(this.message);
+  const ConnectException(
+    this.message, {
+    this.fatal = false,
+    this.wrongCertificate = false,
+  });
 
   final String message;
+
+  /// The computer refused us: trying again cannot help.
+  final bool fatal;
+
+  /// Some computer answered, but not the one in the QR code.
+  final bool wrongCertificate;
 
   @override
   String toString() => message;
@@ -22,11 +32,16 @@ class MobileConnection {
   final Socket _socket;
   final _closed = Completer<void>();
   String serverName = '';
+  Timer? _heartbeat;
+
+  /// Pings sent since the computer was last heard from.
+  int _unanswered = 0;
 
   /// Completes when the connection ends for any reason.
   Future<void> get closed => _closed.future;
 
   void close() {
+    _heartbeat?.cancel();
     _socket.destroy();
     if (!_closed.isCompleted) _closed.complete();
   }
@@ -36,15 +51,20 @@ class MobileConnection {
     PairingInfo info, {
     required String deviceName,
     Duration timeout = const Duration(seconds: 4),
+    Duration heartbeat = const Duration(seconds: 2),
   }) async {
     var insecure = false;
     for (final ip in info.ips) {
       final Socket socket;
       try {
-        socket = await _secureConnect(ip, info, timeout);
-      } on TlsException {
         // Another machine, or an old code: its certificate does not match.
-        insecure = true;
+        socket = await _secureConnect(
+          ip,
+          info,
+          timeout,
+          () => insecure = true,
+        );
+      } on TlsException {
         continue;
       } on SocketException {
         continue;
@@ -54,6 +74,7 @@ class MobileConnection {
       final connection = MobileConnection._(socket);
       try {
         await connection._greet(info.token, deviceName).timeout(timeout);
+        connection._startHeartbeat(heartbeat);
         return connection;
       } on ConnectException {
         connection.close();
@@ -66,6 +87,7 @@ class MobileConnection {
       throw const ConnectException(
         'Secure connection failed. Scan the code on the screen again, and '
         'make sure both apps are up to date.',
+        wrongCertificate: true,
       );
     }
     throw const ConnectException(
@@ -79,9 +101,14 @@ class MobileConnection {
     String ip,
     PairingInfo info,
     Duration timeout,
+    void Function() onWrongCertificate,
   ) async {
-    bool matches(X509Certificate certificate) =>
-        certificateFingerprint(certificate.der) == info.fingerprint;
+    bool matches(X509Certificate certificate) {
+      final same =
+          certificateFingerprint(certificate.der) == info.fingerprint;
+      if (!same) onWrongCertificate();
+      return same;
+    }
 
     final attempt = SecureSocket.connect(
       ip,
@@ -106,6 +133,18 @@ class MobileConnection {
     return socket;
   }
 
+  /// A lost hotspot does not close the socket, so silence is the only sign.
+  /// Counting pings (not time) is safe when Android pauses the app.
+  void _startHeartbeat(Duration interval) {
+    if (_closed.isCompleted) return;
+    var id = 0;
+    _heartbeat = Timer.periodic(interval, (_) {
+      if (_unanswered >= 3) return close();
+      _unanswered++;
+      _socket.add(Ping(id++).toFrame().encode());
+    });
+  }
+
   Future<void> _greet(String token, String deviceName) {
     final welcome = Completer<void>();
     final decoder = FrameDecoder();
@@ -120,6 +159,7 @@ class MobileConnection {
     _socket.done.then((_) {}, onError: end);
     _socket.listen(
       (chunk) {
+        _unanswered = 0;
         try {
           for (final frame in decoder.add(chunk)) {
             final message = Message.fromFrame(frame);
@@ -133,6 +173,7 @@ class MobileConnection {
                   message.reason == 'token'
                       ? 'This code is old. Scan the code on the screen again.'
                       : 'Update both apps to the same version.',
+                  fatal: true,
                 ),
               );
             }

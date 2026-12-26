@@ -1,7 +1,7 @@
 # Flawless — التقدّم (يتحدّث آخر كل مرحلة)
 
-- المرحلة الحالية: 7 (TLS والتحقق من البصمة والتوكن) — مستنية التجربة
-- المراحل المكتملة: 1، 2، 3، 4، 5، 6
+- المرحلة الحالية: 8 (إعادة الاتصال وحالة الاتصال) — مستنية التجربة
+- المراحل المكتملة: 1، 2، 3، 4، 5، 6، 7
 - نظام اللابتوب: Windows
 - اسم الحزمة: com.appdam.flawless
 - الريبو: appdamdeveloper/flawless (Private)
@@ -57,3 +57,12 @@
 - PairingInfo.fingerprint إجباري (64 حرف)
 - مكتبات: basic_utils 5.8.2 ، crypto 3.0.7 (pubspec.lock بيتحدّث في الـ CI بس)
 - أي قناة جديدة (files, video) لازم تتفتح بنفس الاتصال المثبّت (_secureConnect)
+
+## المرحلة 8
+- app/lib/client/connection_session.dart: ConnectionSession (start, retryNow, stop, state, connection, onChanged)
+- LinkState: connecting, connected, reconnecting, failed
+- نبض: الموبايل Ping كل ثانيتين ويقفل بعد 3 من غير رد؛ الديسكتوب يقفل قناة التحكم بعد 8 ثواني سكوت
+- إعادة المحاولة بعد 1، 2، 4، 5 ثواني، وفوراً لما التطبيق يرجع للشاشة
+- الرسائل الجاية بعد Welcome في MobileConnection لسه بتتهمل (المرحلة 9 تعالجها)، وبعد كل إعادة اتصال connection كائن جديد
+- قفل برنامج الديسكتوب = توكن وشهادة جداد = لازم مسح QR من تاني
+- app/test/reconnect_test.dart: اختبارات إعادة الاتصال

@@ -11,6 +11,7 @@ class DesktopServer {
     required this.deviceName,
     required this.certificate,
     this.onClientsChanged,
+    this.idleTimeout = const Duration(seconds: 8),
   });
 
   static const int defaultPort = 45454;
@@ -20,8 +21,12 @@ class DesktopServer {
   final ServerCertificate certificate;
   final void Function(List<String> names)? onClientsChanged;
 
+  /// A control connection that is silent this long is dead.
+  final Duration idleTimeout;
+
   SecureServerSocket? _server;
-  final _sockets = <Socket>{};
+  /// Every open connection, with the function that closes it.
+  final _drops = <Socket, void Function()>{};
   final _clients = <Socket, String>{};
   bool _stopped = false;
 
@@ -52,23 +57,32 @@ class DesktopServer {
   Future<void> stop() async {
     _stopped = true;
     await _server?.close();
-    for (final socket in _sockets.toList()) {
-      socket.destroy();
+    for (final drop in _drops.values.toList()) {
+      drop();
     }
   }
 
   void _handle(Socket socket) {
-    _sockets.add(socket);
     final decoder = FrameDecoder();
     var greeted = false;
     var closing = false;
+    var isControl = false;
+    Timer? idle;
     final helloTimeout = Timer(const Duration(seconds: 10), socket.destroy);
 
     void drop() {
       helloTimeout.cancel();
-      _sockets.remove(socket);
+      idle?.cancel();
+      _drops.remove(socket);
       socket.destroy();
       if (_clients.remove(socket) != null) _notify();
+    }
+
+    _drops[socket] = drop;
+
+    void watch() {
+      idle?.cancel();
+      idle = Timer(idleTimeout, drop);
     }
 
     void send(Message message) => socket.add(message.toFrame().encode());
@@ -83,6 +97,7 @@ class DesktopServer {
     socket.listen(
       (chunk) {
         if (closing) return;
+        if (isControl) watch();
         try {
           for (final frame in decoder.add(chunk)) {
             final message = Message.fromFrame(frame);
@@ -96,6 +111,8 @@ class DesktopServer {
               helloTimeout.cancel();
               send(Welcome(deviceName));
               if (message.channel == ChannelKind.control) {
+                isControl = true;
+                watch();
                 _clients[socket] = message.deviceName;
                 _notify();
               }

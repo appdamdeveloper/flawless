@@ -1,7 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
 
-import '../client/mobile_client.dart';
+import '../client/connection_session.dart';
 import '../server/pairing.dart';
 
 class ScanPage extends StatefulWidget {
@@ -11,13 +11,23 @@ class ScanPage extends StatefulWidget {
   State<ScanPage> createState() => _ScanPageState();
 }
 
-class _ScanPageState extends State<ScanPage> {
-  MobileConnection? _connection;
-  bool _busy = false;
+class _ScanPageState extends State<ScanPage> with WidgetsBindingObserver {
+  ConnectionSession? _session;
   String? _message;
 
-  Future<void> _onDetect(BarcodeCapture capture) async {
-    if (_busy || _message != null || _connection != null) return;
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) _session?.retryNow();
+  }
+
+  void _onDetect(BarcodeCapture capture) {
+    if (_message != null || _session != null) return;
     final raw = capture.barcodes.firstOrNull?.rawValue;
     if (raw == null) return;
     final info = PairingInfo.decode(raw);
@@ -25,37 +35,30 @@ class _ScanPageState extends State<ScanPage> {
       setState(() => _message = 'This is not a Flawless code.');
       return;
     }
-    setState(() => _busy = true);
-    try {
-      final connection = await MobileConnection.connect(
-        info,
-        deviceName: 'Android phone',
-      );
-      if (!mounted) return connection.close();
-      setState(() => _connection = connection);
-      connection.closed.then((_) {
-        if (!mounted || _connection != connection) return;
-        setState(() {
-          _connection = null;
-          _message = 'Disconnected.';
-        });
-      });
-    } on ConnectException catch (e) {
-      if (mounted) setState(() => _message = e.message);
-    } finally {
-      if (mounted) setState(() => _busy = false);
-    }
+    final session = ConnectionSession(
+      info,
+      deviceName: 'Android phone',
+      onChanged: () {
+        if (mounted) setState(() {});
+      },
+    );
+    setState(() => _session = session);
+    session.start();
   }
 
-  void _disconnect() {
-    final connection = _connection;
-    setState(() => _connection = null);
-    connection?.close();
+  /// Ends the session and opens the camera again.
+  void _reset() {
+    _session?.stop();
+    setState(() {
+      _session = null;
+      _message = null;
+    });
   }
 
   @override
   void dispose() {
-    _connection?.close();
+    WidgetsBinding.instance.removeObserver(this);
+    _session?.stop();
     super.dispose();
   }
 
@@ -68,22 +71,13 @@ class _ScanPageState extends State<ScanPage> {
   }
 
   Widget _body() {
-    if (_busy) return const Center(child: CircularProgressIndicator());
-    final connection = _connection;
-    if (connection != null) {
-      return _status(
-        'Connected to ${connection.serverName}',
-        'Disconnect',
-        _disconnect,
-      );
-    }
+    final session = _session;
+    if (session != null) return _sessionView(session);
     final message = _message;
     if (message != null) {
-      return _status(
-        message,
-        'Scan again',
-        () => setState(() => _message = null),
-      );
+      return _status(Icons.error_outline, Colors.red, message, [
+        FilledButton(onPressed: _reset, child: const Text('Scan again')),
+      ]);
     }
     return MobileScanner(
       onDetect: _onDetect,
@@ -99,16 +93,53 @@ class _ScanPageState extends State<ScanPage> {
     );
   }
 
-  Widget _status(String text, String action, VoidCallback onPressed) {
+  Widget _sessionView(ConnectionSession session) {
+    return switch (session.state) {
+      LinkState.connecting => const Center(child: CircularProgressIndicator()),
+      LinkState.connected => _status(
+        Icons.check_circle,
+        Colors.green,
+        'Connected to ${session.serverName}',
+        [FilledButton(onPressed: _reset, child: const Text('Disconnect'))],
+      ),
+      LinkState.reconnecting => _status(
+        Icons.sync,
+        Colors.orange,
+        'Connection lost. Reconnecting to ${session.serverName}…',
+        [
+          FilledButton(
+            onPressed: session.retryNow,
+            child: const Text('Retry now'),
+          ),
+          TextButton(onPressed: _reset, child: const Text('Cancel')),
+        ],
+      ),
+      LinkState.failed => _status(
+        Icons.error_outline,
+        Colors.red,
+        session.error ?? 'Disconnected.',
+        [FilledButton(onPressed: _reset, child: const Text('Scan again'))],
+      ),
+    };
+  }
+
+  Widget _status(
+    IconData icon,
+    Color color,
+    String text,
+    List<Widget> actions,
+  ) {
     return Center(
       child: Padding(
         padding: const EdgeInsets.all(24),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
+            Icon(icon, size: 56, color: color),
+            const SizedBox(height: 16),
             Text(text, textAlign: TextAlign.center),
             const SizedBox(height: 16),
-            FilledButton(onPressed: onPressed, child: Text(action)),
+            ...actions,
           ],
         ),
       ),
