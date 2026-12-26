@@ -27,9 +27,10 @@ class ConnectException implements Exception {
 
 /// An accepted control connection to the desktop.
 class MobileConnection {
-  MobileConnection._(this._socket);
+  MobileConnection._(this._socket, this._onText);
 
   final Socket _socket;
+  final void Function(TextUpdate update)? _onText;
   final _closed = Completer<void>();
   String serverName = '';
   Timer? _heartbeat;
@@ -39,6 +40,11 @@ class MobileConnection {
 
   /// Completes when the connection ends for any reason.
   Future<void> get closed => _closed.future;
+
+  /// Does nothing after the connection has ended.
+  void send(Message message) {
+    if (!_closed.isCompleted) _socket.add(message.toFrame().encode());
+  }
 
   void close() {
     _heartbeat?.cancel();
@@ -52,6 +58,7 @@ class MobileConnection {
     required String deviceName,
     Duration timeout = const Duration(seconds: 4),
     Duration heartbeat = const Duration(seconds: 2),
+    void Function(TextUpdate update)? onText,
   }) async {
     var insecure = false;
     for (final ip in info.ips) {
@@ -71,7 +78,7 @@ class MobileConnection {
       } on TimeoutException {
         continue;
       }
-      final connection = MobileConnection._(socket);
+      final connection = MobileConnection._(socket, onText);
       try {
         await connection._greet(info.token, deviceName).timeout(timeout);
         connection._startHeartbeat(heartbeat);
@@ -163,7 +170,10 @@ class MobileConnection {
         try {
           for (final frame in decoder.add(chunk)) {
             final message = Message.fromFrame(frame);
-            if (welcome.isCompleted) continue;
+            if (welcome.isCompleted) {
+              if (message is TextUpdate) _onText?.call(message);
+              continue;
+            }
             if (message is Welcome) {
               serverName = message.deviceName;
               welcome.complete();

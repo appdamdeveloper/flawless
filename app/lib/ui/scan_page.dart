@@ -3,6 +3,7 @@ import 'package:mobile_scanner/mobile_scanner.dart';
 
 import '../client/connection_session.dart';
 import '../server/pairing.dart';
+import 'text_box.dart';
 
 class ScanPage extends StatefulWidget {
   const ScanPage({super.key});
@@ -96,24 +97,8 @@ class _ScanPageState extends State<ScanPage> with WidgetsBindingObserver {
   Widget _sessionView(ConnectionSession session) {
     return switch (session.state) {
       LinkState.connecting => const Center(child: CircularProgressIndicator()),
-      LinkState.connected => _status(
-        Icons.check_circle,
-        Colors.green,
-        'Connected to ${session.serverName}',
-        [FilledButton(onPressed: _reset, child: const Text('Disconnect'))],
-      ),
-      LinkState.reconnecting => _status(
-        Icons.sync,
-        Colors.orange,
-        'Connection lost. Reconnecting to ${session.serverName}…',
-        [
-          FilledButton(
-            onPressed: session.retryNow,
-            child: const Text('Retry now'),
-          ),
-          TextButton(onPressed: _reset, child: const Text('Cancel')),
-        ],
-      ),
+      LinkState.connected ||
+      LinkState.reconnecting => _linkedView(session),
       LinkState.failed => _status(
         Icons.error_outline,
         Colors.red,
@@ -121,6 +106,44 @@ class _ScanPageState extends State<ScanPage> with WidgetsBindingObserver {
         [FilledButton(onPressed: _reset, child: const Text('Scan again'))],
       ),
     };
+  }
+
+  Widget _linkedView(ConnectionSession session) {
+    final connected = session.state == LinkState.connected;
+    return Padding(
+      padding: const EdgeInsets.all(12),
+      child: Column(
+        children: [
+          Row(
+            children: [
+              Icon(
+                connected ? Icons.check_circle : Icons.sync,
+                color: connected ? Colors.green : Colors.orange,
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  connected
+                      ? 'Connected to ${session.serverName}'
+                      : 'Reconnecting to ${session.serverName}…',
+                ),
+              ),
+              if (!connected)
+                TextButton(
+                  onPressed: session.retryNow,
+                  child: const Text('Retry now'),
+                ),
+              TextButton(
+                onPressed: _reset,
+                child: Text(connected ? 'Disconnect' : 'Cancel'),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          Expanded(child: TextBox(shared: session.text)),
+        ],
+      ),
+    );
   }
 
   Widget _status(

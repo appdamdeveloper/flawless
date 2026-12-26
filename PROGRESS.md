@@ -1,7 +1,7 @@
 # Flawless — التقدّم (يتحدّث آخر كل مرحلة)
 
-- المرحلة الحالية: 8 (إعادة الاتصال وحالة الاتصال) — مستنية التجربة
-- المراحل المكتملة: 1، 2، 3، 4، 5، 6، 7
+- المرحلة الحالية: 9 (مربع النص المتزامن) — مستنية التجربة
+- المراحل المكتملة: 1، 2، 3، 4، 5، 6، 7، 8
 - نظام اللابتوب: Windows
 - اسم الحزمة: com.appdam.flawless
 - الريبو: appdamdeveloper/flawless (Private)
@@ -63,6 +63,13 @@
 - LinkState: connecting, connected, reconnecting, failed
 - نبض: الموبايل Ping كل ثانيتين ويقفل بعد 3 من غير رد؛ الديسكتوب يقفل قناة التحكم بعد 8 ثواني سكوت
 - إعادة المحاولة بعد 1، 2، 4، 5 ثواني، وفوراً لما التطبيق يرجع للشاشة
-- الرسائل الجاية بعد Welcome في MobileConnection لسه بتتهمل (المرحلة 9 تعالجها)، وبعد كل إعادة اتصال connection كائن جديد
+- بعد كل إعادة اتصال connection كائن جديد
 - قفل برنامج الديسكتوب = توكن وشهادة جداد = لازم مسح QR من تاني
 - app/test/reconnect_test.dart: اختبارات إعادة الاتصال
+
+## المرحلة 9
+- app/lib/protocol/shared_text.dart: SharedText (edit, accept, send, onRemote، أقصى 200000 حرف). الـ revision الأعلى يكسب، ولو متساوي الكمبيوتر يكسب
+- app/lib/ui/text_box.dart: TextBox (المربع وزر Copy) مستخدم في الناحيتين
+- DesktopServer.text و ConnectionSession.text ؛ MobileConnection.send() و onText
+- التعديل وقت الانقطاع بيتبعت بعد إعادة الاتصال
+- app/test/text_sync_test.dart

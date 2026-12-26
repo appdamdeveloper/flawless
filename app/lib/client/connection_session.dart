@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import '../protocol/shared_text.dart';
 import '../server/pairing.dart';
 import 'mobile_client.dart';
 
@@ -13,7 +14,12 @@ class ConnectionSession {
     this.onChanged,
     this.timeout = const Duration(seconds: 4),
     this.heartbeat = const Duration(seconds: 2),
-  });
+  }) {
+    text.send = (update) => _connection?.send(update);
+  }
+
+  /// Lives as long as the session, so it survives reconnecting.
+  final text = SharedText();
 
   final PairingInfo info;
   final String deviceName;
@@ -50,6 +56,7 @@ class ConnectionSession {
           deviceName: deviceName,
           timeout: timeout,
           heartbeat: heartbeat,
+          onText: (update) => text.accept(update, winsTie: true),
         );
         if (_stopped) return connection.close();
         _connection = connection;
@@ -57,6 +64,8 @@ class ConnectionSession {
         connectedBefore = true;
         wrongCertificates = 0;
         _attempt = 0;
+        // Edits made while the link was down.
+        if (text.isUsed) connection.send(text.update);
         _set(LinkState.connected);
         await connection.closed;
         _connection = null;

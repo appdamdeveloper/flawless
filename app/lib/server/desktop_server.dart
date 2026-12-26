@@ -3,6 +3,7 @@ import 'dart:io';
 
 import '../protocol/frame_codec.dart';
 import '../protocol/messages.dart';
+import '../protocol/shared_text.dart';
 import '../security/server_certificate.dart';
 
 class DesktopServer {
@@ -12,7 +13,11 @@ class DesktopServer {
     required this.certificate,
     this.onClientsChanged,
     this.idleTimeout = const Duration(seconds: 8),
-  });
+  }) {
+    text.send = _broadcast;
+  }
+
+  final text = SharedText();
 
   static const int defaultPort = 45454;
 
@@ -115,9 +120,14 @@ class DesktopServer {
                 watch();
                 _clients[socket] = message.deviceName;
                 _notify();
+                if (text.isUsed) send(text.update);
               }
             } else if (message is Ping) {
               send(Pong(message.id));
+            } else if (message is TextUpdate && isControl) {
+              if (text.accept(message, winsTie: false)) {
+                _broadcast(message, except: socket);
+              }
             }
           }
         } on ProtocolException {
@@ -127,6 +137,13 @@ class DesktopServer {
       onError: (_) => drop(),
       onDone: drop,
     );
+  }
+
+  void _broadcast(Message message, {Socket? except}) {
+    final bytes = message.toFrame().encode();
+    for (final socket in _clients.keys) {
+      if (socket != except) socket.add(bytes);
+    }
   }
 
   void _notify() {

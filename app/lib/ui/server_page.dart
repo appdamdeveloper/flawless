@@ -6,6 +6,7 @@ import '../security/server_certificate.dart';
 import '../server/desktop_server.dart';
 import '../server/pairing.dart';
 import 'pairing_view.dart';
+import 'text_box.dart';
 
 class ServerPage extends StatefulWidget {
   const ServerPage({super.key});
@@ -85,39 +86,56 @@ class _ServerPageState extends State<ServerPage> {
   Widget build(BuildContext context) {
     final port = _port;
     return Scaffold(
-      appBar: AppBar(title: const Text('Flawless')),
-      floatingActionButton: FloatingActionButton(
-        onPressed: _refresh,
-        tooltip: 'Refresh addresses',
-        child: const Icon(Icons.refresh),
-      ),
-      body: Center(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.all(16),
-          child: Column(
-            children: [
-              if (_error != null)
-                Text('Server failed to start: $_error')
-              else if (port == null)
-                const CircularProgressIndicator()
-              else if (_ips.isEmpty)
-                const Text(
-                  'No network. Connect to the hotspot, then press refresh.',
-                )
-              else
-                PairingView(
-                  info: PairingInfo(
-                    ips: _ips,
-                    port: port,
-                    token: _token,
-                    fingerprint: _certificate.fingerprint,
-                  ),
-                ),
-              const SizedBox(height: 16),
-              _statusLine(),
-            ],
+      appBar: AppBar(
+        title: const Text('Flawless'),
+        actions: [
+          IconButton(
+            onPressed: _refresh,
+            tooltip: 'Refresh addresses',
+            icon: const Icon(Icons.refresh),
           ),
-        ),
+        ],
+      ),
+      body: Row(
+        children: [
+          Expanded(
+            child: Center(
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.all(16),
+                child: Column(
+                  children: [
+                    if (_error != null)
+                      Text('Server failed to start: $_error')
+                    else if (port == null)
+                      const CircularProgressIndicator()
+                    else if (_ips.isEmpty)
+                      const Text(
+                        'No network. Connect to the hotspot, then press '
+                        'refresh.',
+                      )
+                    else
+                      PairingView(
+                        info: PairingInfo(
+                          ips: _ips,
+                          port: port,
+                          token: _token,
+                          fingerprint: _certificate.fingerprint,
+                        ),
+                      ),
+                    const SizedBox(height: 16),
+                    _statusLine(),
+                  ],
+                ),
+              ),
+            ),
+          ),
+          Expanded(
+            child: Padding(
+              padding: const EdgeInsets.all(16),
+              child: TextBox(shared: _server.text),
+            ),
+          ),
+        ],
       ),
     );
   }
