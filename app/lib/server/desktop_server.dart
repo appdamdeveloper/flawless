@@ -425,11 +425,14 @@ class DesktopServer {
               if (_clients.keys.first == socket) files.pull(message.path);
             } else if (message is ThumbRequest &&
                 isControl &&
-                message.path == 'screen') {
+                (message.path == 'screen' || message.path == 'screenkey')) {
               final first = _clients.keys.first == socket;
-              (first ? screen.shot() : Future.value(Uint8List(0))).then((jpeg) {
+              (first
+                      ? screen.shot(key: message.path == 'screenkey')
+                      : Future.value(Uint8List(0)))
+                  .then((picture) {
                 if (_drops.containsKey(socket)) {
-                  send(ThumbResult(message.id, jpeg));
+                  send(ThumbResult(message.id, picture));
                 }
               });
             } else if (message is RemoteInput && isControl) {

@@ -265,3 +265,4 @@
 - flawless-19o.zip: إشعار ويندوز عند الاستلام، وComputer files على الموبايل (server/computer_files.dart, ui/computer_files_page.dart). لسه ما اتجربش
 - flawless-19p.zip: إشعار على الموبايل لما ملف يوصل، والدوسة تفتحه (ReceivedNotice.kt). لسه ما اتجربش
 - flawless-19q.zip: التحكم في الكمبيوتر من الموبايل (pc_control.cpp, computer_screen_page.dart). لسه ما اتجربش
+- flawless-19r.zip: شاشة الكمبيوتر على الموبايل بقت H.264 (هدف 30fps): pc_control.cpp و ComputerVideo.kt و computer_screen_page.dart. لازم تحديث النسختين مع بعض. لسه ما اتعملهاش compile ولا تجربة

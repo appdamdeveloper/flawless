@@ -1,6 +1,8 @@
 import 'dart:async';
+import 'dart:collection';
 import 'dart:typed_data';
 
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../client/connection_session.dart';
@@ -19,7 +21,9 @@ class ComputerScreenPage extends StatefulWidget {
 
 class _ComputerScreenPageState extends State<ComputerScreenPage> {
   final _text = TextEditingController();
-  Uint8List? _picture;
+  static const _video = MethodChannel('flawless/pcvideo');
+  int? _texture;
+  double _ratio = 16 / 9;
   Offset _at = const Offset(.5, .5);
   double _dragged = 0;
 
@@ -29,18 +33,59 @@ class _ComputerScreenPageState extends State<ComputerScreenPage> {
     _watch();
   }
 
-  /// One picture at a time, so that a slow network is never flooded.
+  /// Up to 3 requests are on the way, at most 30 a second, so that the delay
+  /// of the network does not set the frame rate.
   Future<void> _watch() async {
+    final pending = Queue<Future<Uint8List>>();
+    final clock = Stopwatch()..start();
+    var askKey = true;
+    var waitKey = true;
     while (mounted) {
       final state = WidgetsBinding.instance.lifecycleState;
       if (state != null && state != AppLifecycleState.resumed) {
+        pending.clear();
+        askKey = waitKey = true;
         await Future<void>.delayed(const Duration(seconds: 1));
         continue;
       }
-      final next = await widget.session.computerShot();
-      if (!mounted) return;
-      setState(() => _picture = next.isEmpty ? null : next);
-      await Future<void>.delayed(Duration(milliseconds: next.isEmpty ? 1000 : 60));
+      clock.reset();
+      pending.add(widget.session.computerShot(key: askKey));
+      askKey = false;
+      if (pending.length == 3) {
+        final data = await pending.removeFirst();
+        if (!mounted) return;
+        if (data.isEmpty) {
+          pending.clear();
+          askKey = waitKey = true;
+          setState(() => _texture = null);
+          await Future<void>.delayed(const Duration(seconds: 1));
+          continue;
+        }
+        final key = data[0] == 1;
+        if (data.length > 5 && (key || !waitKey)) {
+          waitKey = false;
+          final width = data[1] << 8 | data[2];
+          final height = data[3] << 8 | data[4];
+          final texture = await _video
+              .invokeMethod<int>('frame', {
+                'data': Uint8List.sublistView(data, 5),
+                'width': width,
+                'height': height,
+              })
+              .catchError((Object _) => null);
+          if (!mounted) return;
+          // The decoder lost a picture: start again from a key frame.
+          if (texture == null) askKey = waitKey = true;
+          if (texture != _texture || width / height != _ratio) {
+            setState(() {
+              _texture = texture;
+              _ratio = width / height;
+            });
+          }
+        }
+      }
+      final left = 33 - clock.elapsedMilliseconds;
+      if (left > 0) await Future<void>.delayed(Duration(milliseconds: left));
     }
   }
 
@@ -68,12 +113,13 @@ class _ComputerScreenPageState extends State<ComputerScreenPage> {
   @override
   void dispose() {
     _text.dispose();
+    _video.invokeMethod<void>('close').catchError((Object _) {});
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
-    final picture = _picture;
+    final texture = _texture;
     return Scaffold(
       appBar: AppBar(title: const Text('Computer screen')),
       body: SafeArea(
@@ -81,7 +127,7 @@ class _ComputerScreenPageState extends State<ComputerScreenPage> {
           children: [
             Expanded(
               child: Center(
-                child: picture == null
+                child: texture == null
                     ? const Padding(
                         padding: EdgeInsets.all(24),
                         child: Text(
@@ -109,7 +155,10 @@ class _ComputerScreenPageState extends State<ComputerScreenPage> {
                             _send(_dragged > 0 ? 'scrollup' : 'scrolldown');
                             _dragged = 0;
                           },
-                          child: Image.memory(picture, gaplessPlayback: true),
+                          child: AspectRatio(
+                            aspectRatio: _ratio,
+                            child: Texture(textureId: texture),
+                          ),
                         ),
                       ),
               ),

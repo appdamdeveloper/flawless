@@ -127,7 +127,8 @@ class _ServerPageState extends State<ServerPage> {
     );
     _server.files.send = (path) => _queue([path]);
     const pc = MethodChannel('flawless/pc');
-    _server.screen.capture = () => pc.invokeMethod<Uint8List>('shot');
+    _server.screen.capture = (key) =>
+        pc.invokeMethod<Uint8List>(key ? 'key' : 'video');
     _server.screen.control = (input) => pc
         .invokeMethod<void>('input', {
           'action': input.action,

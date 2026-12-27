@@ -7,7 +7,8 @@
 
 #include <memory>
 
-// Channel "flawless/pc": "shot" returns the main screen as a JPEG, "input"
+// Channel "flawless/pc": "video" and "key" return the
+// main screen as H.264, "input"
 // moves the mouse or presses keys.
 std::unique_ptr<flutter::MethodChannel<flutter::EncodableValue>>
 CreatePcChannel(flutter::BinaryMessenger* messenger);

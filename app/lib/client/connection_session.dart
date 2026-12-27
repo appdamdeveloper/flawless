@@ -58,13 +58,14 @@ class ConnectionSession {
 
   final _shots = <int, Completer<Uint8List>>{};
 
-  /// The computer's screen as a JPEG; empty when there is none.
-  Future<Uint8List> computerShot() {
+  /// The next H.264 picture of the computer's screen, after 5 bytes (key,
+  /// width, height); empty when there is none. [key] asks for a key frame.
+  Future<Uint8List> computerShot({bool key = false}) {
     final connection = _connection;
     if (connection == null) return Future.value(Uint8List(0));
     final id = ++_listId;
     final answer = _shots[id] = Completer<Uint8List>();
-    connection.send(ThumbRequest(id, 'screen'));
+    connection.send(ThumbRequest(id, key ? 'screenkey' : 'screen'));
     return answer.future
         .timeout(const Duration(seconds: 5), onTimeout: () => Uint8List(0))
         .whenComplete(() => _shots.remove(id));

@@ -1,9 +1,14 @@
 #include "pc_control.h"
 
 #include <flutter/standard_method_codec.h>
-#include <objidl.h>
-#include <wincodec.h>
 #include <windows.h>
+#include <codecapi.h>
+#include <mfapi.h>
+#include <mferror.h>
+#include <mfidl.h>
+#include <mftransform.h>
+#include <strmif.h>
+#include <wmcodecdsp.h>
 #include <wrl/client.h>
 
 #include <string>
@@ -15,82 +20,206 @@ namespace {
 
 constexpr int kMaxWidth = 1280;
 
-// The screen with the mouse on it, scaled down. Null on the lock screen.
-HBITMAP Grab() {
+constexpr int kFps = 30;
+constexpr int kBitrate = 4000000;
+
+// The main screen as BGRA, top row first. False on the lock screen.
+bool Grab(int w, int h, std::vector<uint8_t>* pixels) {
   const int width = GetSystemMetrics(SM_CXSCREEN);
   const int height = GetSystemMetrics(SM_CYSCREEN);
-  if (width <= 0 || height <= 0) return nullptr;
-  const int w = width > kMaxWidth ? kMaxWidth : width;
-  const int h = MulDiv(height, w, width);
-
+  BITMAPINFO info = {};
+  info.bmiHeader.biSize = sizeof(BITMAPINFOHEADER);
+  info.bmiHeader.biWidth = w;
+  info.bmiHeader.biHeight = -h;
+  info.bmiHeader.biPlanes = 1;
+  info.bmiHeader.biBitCount = 32;
+  void* bits = nullptr;
   HDC screen = GetDC(nullptr);
   HDC memory = CreateCompatibleDC(screen);
-  HBITMAP bitmap = CreateCompatibleBitmap(screen, w, h);
-  HGDIOBJ old = SelectObject(memory, bitmap);
-  SetStretchBltMode(memory, HALFTONE);
-  SetBrushOrgEx(memory, 0, 0, nullptr);
-  const BOOL ok = StretchBlt(memory, 0, 0, w, h, screen, 0, 0, width, height,
-                             SRCCOPY | CAPTUREBLT);
-  CURSORINFO cursor = {sizeof(CURSORINFO)};
-  if (ok && GetCursorInfo(&cursor) && (cursor.flags & CURSOR_SHOWING)) {
-    DrawIcon(memory, MulDiv(cursor.ptScreenPos.x, w, width),
-             MulDiv(cursor.ptScreenPos.y, h, height), cursor.hCursor);
+  HBITMAP bitmap =
+      CreateDIBSection(screen, &info, DIB_RGB_COLORS, &bits, nullptr, 0);
+  BOOL ok = FALSE;
+  if (bitmap) {
+    HGDIOBJ old = SelectObject(memory, bitmap);
+    SetStretchBltMode(memory, HALFTONE);
+    SetBrushOrgEx(memory, 0, 0, nullptr);
+    ok = StretchBlt(memory, 0, 0, w, h, screen, 0, 0, width, height,
+                    SRCCOPY | CAPTUREBLT);
+    CURSORINFO cursor = {sizeof(CURSORINFO)};
+    if (ok && GetCursorInfo(&cursor) && (cursor.flags & CURSOR_SHOWING)) {
+      DrawIcon(memory, MulDiv(cursor.ptScreenPos.x, w, width),
+               MulDiv(cursor.ptScreenPos.y, h, height), cursor.hCursor);
+    }
+    GdiFlush();
+    if (ok) {
+      const auto* start = static_cast<const uint8_t*>(bits);
+      pixels->assign(start, start + static_cast<size_t>(w) * h * 4);
+    }
+    SelectObject(memory, old);
+    DeleteObject(bitmap);
   }
-  SelectObject(memory, old);
   DeleteDC(memory);
   ReleaseDC(nullptr, screen);
-  if (!ok) {
-    DeleteObject(bitmap);
-    return nullptr;
-  }
-  return bitmap;
+  return ok != FALSE;
 }
 
-std::vector<uint8_t> Jpeg(HBITMAP bitmap) {
-  std::vector<uint8_t> bytes;
-  ComPtr<IWICImagingFactory> factory;
-  ComPtr<IWICBitmap> source;
-  ComPtr<IWICFormatConverter> converter;
-  ComPtr<IStream> stream;
-  ComPtr<IWICBitmapEncoder> encoder;
-  ComPtr<IWICBitmapFrameEncode> frame;
-  ComPtr<IPropertyBag2> options;
-  if (FAILED(CoCreateInstance(CLSID_WICImagingFactory, nullptr,
-                              CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&factory))) ||
-      FAILED(factory->CreateBitmapFromHBITMAP(bitmap, nullptr,
-                                              WICBitmapIgnoreAlpha, &source)) ||
-      FAILED(factory->CreateFormatConverter(&converter)) ||
-      FAILED(converter->Initialize(source.Get(), GUID_WICPixelFormat24bppBGR,
-                                   WICBitmapDitherTypeNone, nullptr, 0.0,
-                                   WICBitmapPaletteTypeCustom)) ||
-      FAILED(CreateStreamOnHGlobal(nullptr, TRUE, &stream)) ||
-      FAILED(factory->CreateEncoder(GUID_ContainerFormatJpeg, nullptr,
-                                    &encoder)) ||
-      FAILED(encoder->Initialize(stream.Get(), WICBitmapEncoderNoCache)) ||
-      FAILED(encoder->CreateNewFrame(&frame, &options))) {
-    return bytes;
+void ToNv12(const std::vector<uint8_t>& bgra, int w, int h, uint8_t* out) {
+  uint8_t* uv = out + w * h;
+  for (int y = 0; y < h; y++) {
+    const uint8_t* p = bgra.data() + static_cast<size_t>(y) * w * 4;
+    for (int x = 0; x < w; x++, p += 4) {
+      const int b = p[0], g = p[1], r = p[2];
+      out[y * w + x] = static_cast<uint8_t>(
+          ((66 * r + 129 * g + 25 * b + 128) >> 8) + 16);
+      if ((x & 1) == 0 && (y & 1) == 0) {
+        const int at = (y / 2) * w + x;
+        uv[at] = static_cast<uint8_t>(
+            ((-38 * r - 74 * g + 112 * b + 128) >> 8) + 128);
+        uv[at + 1] = static_cast<uint8_t>(
+            ((112 * r - 94 * g - 18 * b + 128) >> 8) + 128);
+      }
+    }
   }
-  wchar_t quality_name[] = L"ImageQuality";
-  PROPBAG2 property = {};
-  property.pstrName = quality_name;
-  VARIANT quality = {};
-  quality.vt = VT_R4;
-  quality.fltVal = 0.55f;
-  options->Write(1, &property, &quality);
-  if (FAILED(frame->Initialize(options.Get())) ||
-      FAILED(frame->WriteSource(converter.Get(), nullptr)) ||
-      FAILED(frame->Commit()) || FAILED(encoder->Commit())) {
-    return bytes;
+}
+
+// Windows' software H.264 encoder, one picture in and one out.
+struct Encoder {
+  ComPtr<IMFTransform> transform;
+  ComPtr<ICodecAPI> codec;
+  int width = 0;
+  int height = 0;
+
+  bool Type(int w, int h, const GUID& subtype, ComPtr<IMFMediaType>* type) {
+    if (FAILED(MFCreateMediaType(type->ReleaseAndGetAddressOf()))) return false;
+    IMFMediaType* t = type->Get();
+    t->SetGUID(MF_MT_MAJOR_TYPE, MFMediaType_Video);
+    t->SetGUID(MF_MT_SUBTYPE, subtype);
+    MFSetAttributeSize(t, MF_MT_FRAME_SIZE, w, h);
+    MFSetAttributeRatio(t, MF_MT_FRAME_RATE, kFps, 1);
+    t->SetUINT32(MF_MT_INTERLACE_MODE, MFVideoInterlace_Progressive);
+    return true;
   }
-  STATSTG stat = {};
-  if (FAILED(stream->Stat(&stat, STATFLAG_NONAME))) return bytes;
-  bytes.resize(static_cast<size_t>(stat.cbSize.QuadPart));
-  LARGE_INTEGER start = {};
-  stream->Seek(start, STREAM_SEEK_SET, nullptr);
-  ULONG read = 0;
-  stream->Read(bytes.data(), static_cast<ULONG>(bytes.size()), &read);
-  bytes.resize(read);
-  return bytes;
+
+  bool Start(int w, int h) {
+    if (transform && w == width && h == height) return true;
+    static const HRESULT started = MFStartup(MF_VERSION);
+    transform.Reset();
+    codec.Reset();
+    ComPtr<IMFTransform> next;
+    ComPtr<IMFMediaType> output, input;
+    if (FAILED(started) ||
+        FAILED(CoCreateInstance(CLSID_CMSH264EncoderMFT, nullptr,
+                                CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&next))) ||
+        FAILED(next.As(&codec))) {
+      return false;
+    }
+    VARIANT low = {};
+    low.vt = VT_BOOL;
+    low.boolVal = VARIANT_TRUE;
+    codec->SetValue(&CODECAPI_AVLowLatencyMode, &low);
+    if (!Type(w, h, MFVideoFormat_H264, &output)) return false;
+    output->SetUINT32(MF_MT_AVG_BITRATE, kBitrate);
+    output->SetUINT32(MF_MT_MPEG2_PROFILE, eAVEncH264VProfile_Base);
+    if (FAILED(next->SetOutputType(0, output.Get(), 0)) ||
+        !Type(w, h, MFVideoFormat_NV12, &input) ||
+        FAILED(next->SetInputType(0, input.Get(), 0))) {
+      return false;
+    }
+    next->ProcessMessage(MFT_MESSAGE_NOTIFY_BEGIN_STREAMING, 0);
+    transform = next;
+    width = w;
+    height = h;
+    return true;
+  }
+
+  // Appends the encoded picture to [out]. [key] says if it is a key frame.
+  void Encode(const std::vector<uint8_t>& bgra, bool force, bool* key,
+              std::vector<uint8_t>* out) {
+    const DWORD size = width * height * 3 / 2;
+    ComPtr<IMFMediaBuffer> buffer;
+    ComPtr<IMFSample> sample;
+    BYTE* data = nullptr;
+    if (FAILED(MFCreateMemoryBuffer(size, &buffer)) ||
+        FAILED(buffer->Lock(&data, nullptr, nullptr))) {
+      return;
+    }
+    ToNv12(bgra, width, height, data);
+    buffer->Unlock();
+    buffer->SetCurrentLength(size);
+    if (FAILED(MFCreateSample(&sample))) return;
+    sample->AddBuffer(buffer.Get());
+    sample->SetSampleTime(static_cast<LONGLONG>(GetTickCount64()) * 10000);
+    sample->SetSampleDuration(10000000 / kFps);
+    if (force) {
+      VARIANT one = {};
+      one.vt = VT_UI4;
+      one.ulVal = 1;
+      codec->SetValue(&CODECAPI_AVEncVideoForceKeyFrame, &one);
+    }
+    if (FAILED(transform->ProcessInput(0, sample.Get(), 0))) return;
+
+    MFT_OUTPUT_STREAM_INFO info = {};
+    ComPtr<IMFMediaBuffer> encoded;
+    ComPtr<IMFSample> result;
+    if (FAILED(transform->GetOutputStreamInfo(0, &info)) ||
+        FAILED(MFCreateMemoryBuffer(info.cbSize ? info.cbSize : size,
+                                    &encoded)) ||
+        FAILED(MFCreateSample(&result))) {
+      return;
+    }
+    result->AddBuffer(encoded.Get());
+    MFT_OUTPUT_DATA_BUFFER output = {};
+    output.pSample = result.Get();
+    DWORD status = 0;
+    const HRESULT done = transform->ProcessOutput(0, 1, &output, &status);
+    if (output.pEvents) output.pEvents->Release();
+    DWORD length = 0;
+    if (FAILED(done) || FAILED(encoded->Lock(&data, nullptr, &length))) return;
+    *key = MFGetAttributeUINT32(result.Get(), MFSampleExtension_CleanPoint, 0);
+    if (*key) AddHeader(data, length, out);
+    out->insert(out->end(), data, data + length);
+    encoded->Unlock();
+  }
+
+  // A key frame must start with SPS and PPS.
+  void AddHeader(const BYTE* data, DWORD length, std::vector<uint8_t>* out) {
+    for (DWORD i = 0; i + 3 < length && i < 64; i++) {
+      if (data[i] == 0 && data[i + 1] == 0 && data[i + 2] == 1 &&
+          (data[i + 3] & 0x1f) == 7) {
+        return;
+      }
+    }
+    ComPtr<IMFMediaType> type;
+    UINT8* header = nullptr;
+    UINT32 count = 0;
+    if (SUCCEEDED(transform->GetOutputCurrentType(0, &type)) &&
+        SUCCEEDED(type->GetAllocatedBlob(MF_MT_MPEG_SEQUENCE_HEADER, &header,
+                                         &count))) {
+      out->insert(out->end(), header, header + count);
+      CoTaskMemFree(header);
+    }
+  }
+};
+
+// Key flag, width and height (2 bytes each), then H.264. Empty when the
+// screen cannot be read; only the 5 bytes when the encoder has nothing yet.
+std::vector<uint8_t> Video(bool force) {
+  static Encoder* encoder = new Encoder();  // Lives as long as the app.
+  const int width = GetSystemMetrics(SM_CXSCREEN);
+  const int height = GetSystemMetrics(SM_CYSCREEN);
+  if (width <= 0 || height <= 0) return {};
+  const int w = (width > kMaxWidth ? kMaxWidth : width) & ~1;
+  const int h = MulDiv(height, w, width) & ~1;
+  std::vector<uint8_t> pixels;
+  if (!Grab(w, h, &pixels) || !encoder->Start(w, h)) return {};
+  std::vector<uint8_t> out = {0, static_cast<uint8_t>(w >> 8),
+                              static_cast<uint8_t>(w & 255),
+                              static_cast<uint8_t>(h >> 8),
+                              static_cast<uint8_t>(h & 255)};
+  bool key = false;
+  encoder->Encode(pixels, force, &key, &out);
+  out[0] = key ? 1 : 0;
+  return out;
 }
 
 void Mouse(DWORD flags, DWORD data = 0) {
@@ -163,14 +292,9 @@ CreatePcChannel(flutter::BinaryMessenger* messenger) {
       [](const flutter::MethodCall<flutter::EncodableValue>& call,
          std::unique_ptr<flutter::MethodResult<flutter::EncodableValue>>
              result) {
-        if (call.method_name() == "shot") {
-          HBITMAP bitmap = Grab();
-          std::vector<uint8_t> bytes;
-          if (bitmap) {
-            bytes = Jpeg(bitmap);
-            DeleteObject(bitmap);
-          }
-          result->Success(flutter::EncodableValue(bytes));
+        if (call.method_name() == "video" || call.method_name() == "key") {
+          result->Success(
+              flutter::EncodableValue(Video(call.method_name() == "key")));
           return;
         }
         const auto* args =

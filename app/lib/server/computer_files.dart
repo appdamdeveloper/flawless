@@ -10,14 +10,14 @@ class ComputerScreen {
   /// Off at every start; only the user of this computer turns it on.
   bool allowed = false;
 
-  Future<Uint8List?> Function()? capture;
+  Future<Uint8List?> Function(bool key)? capture;
   void Function(RemoteInput input)? control;
 
   /// Empty when it is not allowed or there is nothing to show.
-  Future<Uint8List> shot() async {
+  Future<Uint8List> shot({bool key = false}) async {
     if (!allowed) return Uint8List(0);
     try {
-      return await capture?.call() ?? Uint8List(0);
+      return await capture?.call(key) ?? Uint8List(0);
     } catch (_) {
       return Uint8List(0);
     }
