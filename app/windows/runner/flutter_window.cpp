@@ -1,8 +1,11 @@
 #include "flutter_window.h"
 
+#include <flutter/standard_method_codec.h>
+
 #include <optional>
 
 #include "flutter/generated_plugin_registrant.h"
+#include "pc_control.h"
 #include "resource.h"
 
 namespace {
@@ -37,6 +40,23 @@ bool FlutterWindow::OnCreate() {
   video_channel_ = CreateVideoChannel(
       flutter_controller_->engine()->messenger(),
       flutter_controller_->engine()->GetRegistrarForPlugin("FlawlessVideo"));
+  notify_channel_ =
+      std::make_unique<flutter::MethodChannel<flutter::EncodableValue>>(
+          flutter_controller_->engine()->messenger(), "flawless/notify",
+          &flutter::StandardMethodCodec::GetInstance());
+  notify_channel_->SetMethodCallHandler(
+      [this](const flutter::MethodCall<flutter::EncodableValue>& call,
+             std::unique_ptr<flutter::MethodResult<flutter::EncodableValue>>
+                 result) {
+        const auto* path = std::get_if<std::string>(call.arguments());
+        if (call.method_name() == "file" && path) {
+          NotifyFile(*path);
+          result->Success();
+        } else {
+          result->NotImplemented();
+        }
+      });
+  pc_channel_ = CreatePcChannel(flutter_controller_->engine()->messenger());
   SetChildContent(flutter_controller_->view()->GetNativeWindow());
 
   flutter_controller_->engine()->SetNextFrameCallback([&]() {
@@ -91,7 +111,39 @@ void FlutterWindow::ShowTrayMenu() {
   }
 }
 
+void FlutterWindow::NotifyFile(const std::string& path) {
+  const int size =
+      MultiByteToWideChar(CP_UTF8, 0, path.c_str(), -1, nullptr, 0);
+  if (size <= 1) return;
+  std::wstring wide(size, L'\0');
+  MultiByteToWideChar(CP_UTF8, 0, path.c_str(), -1, &wide[0], size);
+  wide.resize(size - 1);
+  for (auto& c : wide) {
+    if (c == L'/') c = L'\\';
+  }
+  notified_ = wide;
+
+  NOTIFYICONDATAW note = tray_;
+  note.uFlags = NIF_INFO;
+  wcscpy_s(note.szInfoTitle, L"File received");
+  const std::wstring name = wide.substr(wide.find_last_of(L'\\') + 1);
+  wcsncpy_s(note.szInfo, name.c_str(), _TRUNCATE);
+  Shell_NotifyIconW(NIM_MODIFY, &note);
+}
+
+void FlutterWindow::OpenNotified() {
+  if (notified_.empty()) {
+    Reveal();
+    return;
+  }
+  const std::wstring select = L"/select,\"" + notified_ + L"\"";
+  ShellExecuteW(nullptr, L"open", L"explorer.exe", select.c_str(), nullptr,
+                SW_SHOWNORMAL);
+}
+
 void FlutterWindow::OnDestroy() {
+  notify_channel_ = nullptr;
+  pc_channel_ = nullptr;
   if (tray_.cbSize != 0) {
     Shell_NotifyIconW(NIM_DELETE, &tray_);
     tray_.cbSize = 0;
@@ -114,6 +166,7 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
     ShowWindow(hwnd, SW_HIDE);
     if (!told_) {
       told_ = true;
+      notified_.clear();
       NOTIFYICONDATAW note = tray_;
       note.uFlags = NIF_INFO;
       wcscpy_s(note.szInfoTitle, L"Flawless is still running");
@@ -130,6 +183,7 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
   if (message == kTrayMessage) {
     if (LOWORD(lparam) == WM_LBUTTONUP) Reveal();
     if (LOWORD(lparam) == WM_RBUTTONUP) ShowTrayMenu();
+    if (LOWORD(lparam) == NIN_BALLOONUSERCLICK) OpenNotified();
     return 0;
   }
   if (message == kShowWindowMessage) {

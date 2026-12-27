@@ -5,6 +5,8 @@ import '../client/app_link.dart';
 import '../client/connection_session.dart';
 import '../files/file_sink.dart';
 import 'access_button.dart';
+import 'computer_files_page.dart';
+import 'computer_screen_page.dart';
 import 'control_button.dart';
 import 'receive_panel.dart';
 import 'received_list.dart';
@@ -198,6 +200,30 @@ class _ScanPageState extends State<ScanPage> with WidgetsBindingObserver {
             gap,
             ReceivePanel(session: session),
             SendPanel(queue: _link.queue),
+            gap,
+            FilledButton.tonalIcon(
+              onPressed: connected
+                  ? () => Navigator.of(context).push(
+                      MaterialPageRoute<void>(
+                        builder: (_) => ComputerFilesPage(session: session),
+                      ),
+                    )
+                  : null,
+              icon: const Icon(Icons.computer),
+              label: const Text('Computer files'),
+            ),
+            gap,
+            FilledButton.tonalIcon(
+              onPressed: connected
+                  ? () => Navigator.of(context).push(
+                      MaterialPageRoute<void>(
+                        builder: (_) => ComputerScreenPage(session: session),
+                      ),
+                    )
+                  : null,
+              icon: const Icon(Icons.desktop_windows),
+              label: const Text('Control computer'),
+            ),
             gap,
             Panel(
               child: Column(

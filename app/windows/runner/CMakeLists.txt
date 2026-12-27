@@ -10,6 +10,7 @@ add_executable(${BINARY_NAME} WIN32
   "drop_folder.cpp"
   "flutter_window.cpp"
   "main.cpp"
+  "pc_control.cpp"
   "utils.cpp"
   "video_view.cpp"
   "win32_window.cpp"
@@ -40,6 +41,8 @@ target_link_libraries(${BINARY_NAME} PRIVATE
   "ole32.lib" "oleaut32.lib" "shell32.lib" "shlwapi.lib" "uuid.lib")
 target_link_libraries(${BINARY_NAME} PRIVATE
   "mfplat.lib" "mfuuid.lib" "wmcodecdspuuid.lib")
+target_link_libraries(${BINARY_NAME} PRIVATE "windowscodecs.lib")
+set_source_files_properties("pc_control.cpp" PROPERTIES COMPILE_OPTIONS "/WX-")
 # Warnings from the Media Foundation code must not stop the build.
 set_source_files_properties("video_view.cpp" PROPERTIES COMPILE_OPTIONS "/WX-")
 target_include_directories(${BINARY_NAME} PRIVATE "${CMAKE_SOURCE_DIR}")

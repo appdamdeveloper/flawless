@@ -9,6 +9,7 @@ import '../protocol/frame_codec.dart';
 import '../protocol/messages.dart';
 import '../protocol/shared_text.dart';
 import '../security/server_certificate.dart';
+import 'computer_files.dart';
 import 'file_receiver.dart';
 import 'lane_room.dart';
 import 'outgoing_file.dart';
@@ -34,6 +35,12 @@ class DesktopServer {
   }
 
   final text = SharedText();
+
+  /// This computer's folders, for the first connected phone.
+  final files = ComputerFiles();
+
+  /// This computer's screen, for the first connected phone.
+  final screen = ComputerScreen();
 
   /// The phone's screen; null when sharing ends.
   final void Function(ScreenStats? stats)? onScreen;
@@ -405,6 +412,28 @@ class DesktopServer {
               if (answer != null && !answer.isCompleted) {
                 answer.complete(message);
               }
+            } else if (message is ListRequest && isControl) {
+              // Pulled files go to the first device, so only it may ask.
+              if (_clients.keys.first == socket) {
+                files.list(message).then((result) {
+                  if (_drops.containsKey(socket)) send(result);
+                });
+              } else {
+                send(ListResult(message.id, const [], 'Another device is first.'));
+              }
+            } else if (message is PullRequest && isControl) {
+              if (_clients.keys.first == socket) files.pull(message.path);
+            } else if (message is ThumbRequest &&
+                isControl &&
+                message.path == 'screen') {
+              final first = _clients.keys.first == socket;
+              (first ? screen.shot() : Future.value(Uint8List(0))).then((jpeg) {
+                if (_drops.containsKey(socket)) {
+                  send(ThumbResult(message.id, jpeg));
+                }
+              });
+            } else if (message is RemoteInput && isControl) {
+              if (_clients.keys.first == socket) screen.input(message);
             } else if (message is ThumbResult && isControl) {
               _thumbs.answer(message);
             } else if (message is TextUpdate && isControl) {

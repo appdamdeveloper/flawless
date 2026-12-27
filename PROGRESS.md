@@ -262,3 +262,6 @@
 - flawless-19l.zip: خلفية أيقونة الموبايل رمادي غامق #1F232B
 - flawless-19m.zip: تصليح اتجاه سوايب التاتش باد (كان بيستخدم localPan)، وسحبة من فوق للإشعارات ومن تحت للهوم. لسه ما اتجربش
 - flawless-19n.zip: تصليح أول Build (تعارض اسم openFile مع file_selector)
+- flawless-19o.zip: إشعار ويندوز عند الاستلام، وComputer files على الموبايل (server/computer_files.dart, ui/computer_files_page.dart). لسه ما اتجربش
+- flawless-19p.zip: إشعار على الموبايل لما ملف يوصل، والدوسة تفتحه (ReceivedNotice.kt). لسه ما اتجربش
+- flawless-19q.zip: التحكم في الكمبيوتر من الموبايل (pc_control.cpp, computer_screen_page.dart). لسه ما اتجربش

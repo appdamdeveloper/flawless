@@ -1,8 +1,10 @@
 import 'dart:async';
+import 'dart:typed_data';
 
 import 'pull_queue.dart';
 import '../protocol/shared_text.dart';
 import '../server/pairing.dart';
+import '../protocol/messages.dart';
 import 'mobile_client.dart';
 import 'remote_control.dart';
 
@@ -29,6 +31,49 @@ class ConnectionSession {
 
   /// The computer asks to see the screen.
   void Function()? onScreenRequest;
+
+  final _lists = <int, Completer<ListResult>>{};
+  int _listId = 0;
+
+  /// What is in a folder of the computer.
+  Future<ListResult> listComputer(String path) {
+    final id = ++_listId;
+    final connection = _connection;
+    if (connection == null) {
+      return Future.value(ListResult(id, const [], 'Not connected.'));
+    }
+    final answer = _lists[id] = Completer<ListResult>();
+    connection.send(ListRequest(id, path));
+    return answer.future
+        .timeout(
+          const Duration(seconds: 15),
+          onTimeout: () => ListResult(
+            id,
+            const [],
+            'No answer. Update Flawless on the computer.',
+          ),
+        )
+        .whenComplete(() => _lists.remove(id));
+  }
+
+  final _shots = <int, Completer<Uint8List>>{};
+
+  /// The computer's screen as a JPEG; empty when there is none.
+  Future<Uint8List> computerShot() {
+    final connection = _connection;
+    if (connection == null) return Future.value(Uint8List(0));
+    final id = ++_listId;
+    final answer = _shots[id] = Completer<Uint8List>();
+    connection.send(ThumbRequest(id, 'screen'));
+    return answer.future
+        .timeout(const Duration(seconds: 5), onTimeout: () => Uint8List(0))
+        .whenComplete(() => _shots.remove(id));
+  }
+
+  void sendToComputer(RemoteInput input) => _connection?.send(input);
+
+  /// Asks the computer to send this file or folder here.
+  void pullFromComputer(String path) => _connection?.send(PullRequest(path));
 
   final PairingInfo info;
   final String deviceName;
@@ -71,6 +116,16 @@ class ConnectionSession {
           onText: (update) => text.accept(update, winsTie: true),
           onFile: (id) => onFile?.call(id),
           onPull: _pulls.add,
+          onShot: (result) {
+            final answer = _shots[result.id];
+            if (answer != null && !answer.isCompleted) {
+              answer.complete(result.data);
+            }
+          },
+          onList: (result) {
+            final answer = _lists[result.id];
+            if (answer != null && !answer.isCompleted) answer.complete(result);
+          },
           onInput: (input) => input.action == 'share'
               ? onScreenRequest?.call()
               : applyInput(input),

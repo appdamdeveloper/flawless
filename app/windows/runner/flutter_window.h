@@ -2,8 +2,12 @@
 #define RUNNER_FLUTTER_WINDOW_H_
 
 #include <flutter/dart_project.h>
+#include <flutter/encodable_value.h>
 #include <flutter/flutter_view_controller.h>
+#include <flutter/method_channel.h>
 #include <shellapi.h>
+
+#include <string>
 
 #include <memory>
 
@@ -33,6 +37,14 @@ class FlutterWindow : public Win32Window {
   void AddTrayIcon();
   void Reveal();
   void ShowTrayMenu();
+  // The popup about a received file, and the click on it.
+  void NotifyFile(const std::string& path);
+  void OpenNotified();
+
+  std::unique_ptr<flutter::MethodChannel<flutter::EncodableValue>>
+      notify_channel_;
+  std::wstring notified_;
+  std::unique_ptr<flutter::MethodChannel<flutter::EncodableValue>> pc_channel_;
 
   NOTIFYICONDATAW tray_{};
   UINT taskbar_created_ = 0;

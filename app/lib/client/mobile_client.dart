@@ -36,6 +36,8 @@ class MobileConnection {
   final void Function(int id)? _onFile;
   void Function(String path, int id)? _onPull;
   void Function(RemoteInput input)? _onInput;
+  void Function(ListResult result)? _onList;
+  void Function(ThumbResult result)? _onShot;
   final _closed = Completer<void>();
   String serverName = '';
   Timer? _heartbeat;
@@ -78,6 +80,8 @@ class MobileConnection {
     void Function(int id)? onFile,
     void Function(String path, int id)? onPull,
     void Function(RemoteInput input)? onInput,
+    void Function(ListResult result)? onList,
+    void Function(ThumbResult result)? onShot,
   }) async {
     var insecure = false;
     for (final ip in info.ips) {
@@ -100,7 +104,9 @@ class MobileConnection {
       final connection = MobileConnection._(socket, onText, onFile)
         .._ip = ip
         .._onPull = onPull
-        .._onInput = onInput;
+        .._onInput = onInput
+        .._onList = onList
+        .._onShot = onShot;
       try {
         await connection._greet(info.token, deviceName).timeout(timeout);
         connection._startHeartbeat(heartbeat);
@@ -195,6 +201,8 @@ class MobileConnection {
               if (message is TextUpdate) _onText?.call(message);
               if (message is FileReady) _onFile?.call(message.id);
               if (message is RemoteInput) _onInput?.call(message);
+              if (message is ListResult) _onList?.call(message);
+              if (message is ThumbResult) _onShot?.call(message);
               if (message is PullRequest) {
                 _onPull?.call(message.path, message.id);
               }

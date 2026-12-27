@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:desktop_drop/desktop_drop.dart';
 import 'package:file_selector/file_selector.dart';
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../files/transfer_progress.dart';
@@ -92,6 +93,13 @@ class _ServerPageState extends State<ServerPage> {
           openWithWindows(path);
         } else if (progress.done) {
           Received.history.add(progress.name, path);
+          // The popup of Windows; a click on it shows the file.
+          const MethodChannel('flawless/notify')
+              .invokeMethod<void>(
+                'file',
+                path ?? '${_server.receiveFolder.path}/${progress.name}',
+              )
+              .catchError((Object _) {});
         }
       },
       onOutgoing: (progress) {
@@ -117,6 +125,16 @@ class _ServerPageState extends State<ServerPage> {
       },
       onError: _say,
     );
+    _server.files.send = (path) => _queue([path]);
+    const pc = MethodChannel('flawless/pc');
+    _server.screen.capture = () => pc.invokeMethod<Uint8List>('shot');
+    _server.screen.control = (input) => pc
+        .invokeMethod<void>('input', {
+          'action': input.action,
+          'x': input.points[0],
+          'y': input.points[1],
+        })
+        .catchError((Object _) {});
     _start();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) offerUpdate(context);
@@ -281,6 +299,22 @@ class _ServerPageState extends State<ServerPage> {
         sent: _sent,
         received: _transfer,
         onCancel: _outbox.busy ? _outbox.cancel : null,
+      ),
+    ),
+    Panel(
+      child: SwitchListTile(
+        value: _server.files.allowed,
+        onChanged: (value) => setState(() => _server.files.allowed = value),
+        title: const Text('Let the phone browse this computer'),
+        subtitle: const Text('The phone can then download any of your files.'),
+      ),
+    ),
+    Panel(
+      child: SwitchListTile(
+        value: _server.screen.allowed,
+        onChanged: (value) => setState(() => _server.screen.allowed = value),
+        title: const Text('Let the phone see and control this computer'),
+        subtitle: const Text('Turn it off when you finish.'),
       ),
     ),
     ReceivedList(

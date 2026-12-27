@@ -133,8 +133,17 @@ class PhoneFiles(private val context: Context) {
             }
         }
         // So the gallery and other apps see the new file.
-        savingFile?.let {
-            MediaScannerConnection.scanFile(context, arrayOf(it.path), null, null)
+        val file = savingFile
+        if (file != null) {
+            val size = file.length()
+            MediaScannerConnection.scanFile(context, arrayOf(file.path), null) { _, scanned ->
+                showReceived(context, name, size, scanned)
+            }
+        } else if (uri != null) {
+            val size = runCatching {
+                context.contentResolver.openFileDescriptor(uri, "r")?.use { it.statSize }
+            }.getOrNull() ?: 0L
+            showReceived(context, name, size, uri)
         }
         savingUri = null
         savingFile = null
