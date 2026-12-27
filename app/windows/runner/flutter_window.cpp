@@ -80,13 +80,13 @@ void FlutterWindow::ShowTrayMenu() {
   AppendMenuW(menu, MF_STRING, kQuitCommand, L"Quit");
   // Without this the menu stays open after a click elsewhere.
   SetForegroundWindow(GetHandle());
-  const UINT command =
+  const BOOL command =
       TrackPopupMenu(menu, TPM_RETURNCMD | TPM_RIGHTBUTTON, cursor.x, cursor.y,
                      0, GetHandle(), nullptr);
   DestroyMenu(menu);
-  if (command == kOpenCommand) {
+  if (command == static_cast<BOOL>(kOpenCommand)) {
     Reveal();
-  } else if (command == kQuitCommand) {
+  } else if (command == static_cast<BOOL>(kQuitCommand)) {
     DestroyWindow(GetHandle());
   }
 }

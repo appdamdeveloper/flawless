@@ -89,7 +89,7 @@ class _ServerPageState extends State<ServerPage> {
         if (progress.done &&
             path != null &&
             path.startsWith(openFolder().path)) {
-          openFile(path);
+          openWithWindows(path);
         } else if (progress.done) {
           Received.history.add(progress.name, path);
         }

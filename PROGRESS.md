@@ -261,3 +261,4 @@
 - flawless-19k.zip: قائمة Received files على الموبايل والديسكتوب (files/received.dart, ui/received_list.dart). لسه ما اتجربش
 - flawless-19l.zip: خلفية أيقونة الموبايل رمادي غامق #1F232B
 - flawless-19m.zip: تصليح اتجاه سوايب التاتش باد (كان بيستخدم localPan)، وسحبة من فوق للإشعارات ومن تحت للهوم. لسه ما اتجربش
+- flawless-19n.zip: تصليح أول Build (تعارض اسم openFile مع file_selector)

@@ -17,7 +17,7 @@ bool canOpen(String name) =>
     _viewable.contains(name.split('.').last.toLowerCase());
 
 /// Opens [path] with the program that Windows uses for its type.
-Future<void> openFile(String path) async {
+Future<void> openWithWindows(String path) async {
   if (!canOpen(path)) return;
   try {
     await Process.start('explorer.exe', [path]);
