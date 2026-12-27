@@ -189,6 +189,8 @@ class Channels(private val context: Context, messenger: BinaryMessenger) {
         }
     }
 
+    private fun history() = context.getSharedPreferences("history", Context.MODE_PRIVATE)
+
     private fun setUpFiles(messenger: BinaryMessenger) {
         MethodChannel(messenger, "flawless/files").setMethodCallHandler { call, result ->
             when (call.method) {
@@ -199,6 +201,11 @@ class Channels(private val context: Context, messenger: BinaryMessenger) {
                         call.method == "pick" -> activity.pick(result)
                         else -> activity.pickFolder(result)
                     }
+                }
+                "loadHistory" -> result.success(history().getString("received", null))
+                "saveHistory" -> {
+                    history().edit().putString("received", call.arguments as String).apply()
+                    result.success(null)
                 }
                 "showDownloads" -> {
                     runCatching {

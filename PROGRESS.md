@@ -256,3 +256,8 @@
 - flawless-19f.zip: مربع النص أصغر، واجهة الديسكتوب كروت، wordmark في الشريط العلوي، والتطبيق دايماً داكن. لسه ما اتجربش
 - flawless-19g.zip: سوايب بصبعين من التاتش باد على صورة الموبايل (ui/screen_input.dart). لسه ما اتجربش
 - flawless-19h.zip: مكان الموبايل دايماً على يمين الديسكتوب (ui/phone_panel.dart)، Tap to connect بيطلب مشاركة الشاشة والموبايل يوافق. لسه ما اتجربش
+- flawless-19i.zip: بحث و Quick access في ملفات الموبايل على الديسكتوب (server/quick_access.dart). لسه ما اتجربش
+- flawless-19j.zip: دوسة على ملف في ملفات الموبايل تفتحه ببرنامج الويندوز (ui/open_file.dart). لسه ما اتجربش
+- flawless-19k.zip: قائمة Received files على الموبايل والديسكتوب (files/received.dart, ui/received_list.dart). لسه ما اتجربش
+- flawless-19l.zip: خلفية أيقونة الموبايل رمادي غامق #1F232B
+- flawless-19m.zip: تصليح اتجاه سوايب التاتش باد (كان بيستخدم localPan)، وسحبة من فوق للإشعارات ومن تحت للهوم. لسه ما اتجربش

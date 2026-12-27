@@ -8,6 +8,8 @@ import 'package:material_ui/material_ui.dart';
 import '../protocol/messages.dart';
 import '../server/desktop_server.dart';
 import '../server/outbox.dart';
+import '../server/quick_access.dart';
+import 'open_file.dart';
 import 'phone_thumb.dart';
 
 const _dropChannel = MethodChannel('flawless/drop');
@@ -27,13 +29,50 @@ class _PhoneFilesState extends State<PhoneFiles> {
   String _path = '';
   String _note = '';
   bool _dragging = false;
+  final _search = TextEditingController();
+  final _quick = QuickAccess();
   final _thumbs = <String, Uint8List>{};
   late Future<ListResult> _list = widget.server.listPhone(_path);
 
   void _open(String path) => setState(() {
+    if (path != _path) _search.clear();
     _path = path;
     _list = widget.server.listPhone(path);
   });
+
+  /// A folder the user picked is kept for next time.
+  void _enter(String path) {
+    _quick.add(path);
+    _open(path);
+  }
+
+  @override
+  void dispose() {
+    _search.dispose();
+    super.dispose();
+  }
+
+  Widget _quickRow() {
+    if (_quick.folders.isEmpty) return const SizedBox.shrink();
+    return SingleChildScrollView(
+      scrollDirection: Axis.horizontal,
+      padding: const EdgeInsets.only(bottom: 8),
+      child: Row(
+        spacing: 8,
+        children: [
+          const Text('Quick access'),
+          for (final folder in _quick.folders)
+            InputChip(
+              avatar: const Icon(Icons.folder, size: 18),
+              label: Text(folder.split('/').last),
+              tooltip: folder,
+              onPressed: () => _enter(folder),
+              onDeleted: () => setState(() => _quick.remove(folder)),
+            ),
+        ],
+      ),
+    );
+  }
 
   void _refresh() {
     _thumbs.clear();
@@ -48,6 +87,23 @@ class _PhoneFilesState extends State<PhoneFiles> {
       () => _note = sent
           ? 'Downloading $name. Close this window to see the progress.'
           : 'No phone is connected.',
+    );
+  }
+
+  /// A click: a copy comes to the computer and opens in its program.
+  void _view(String name) {
+    if (!canOpen(name)) {
+      setState(() => _note = 'This type does not open. Use Download.');
+      return;
+    }
+    // A folder of its own, so that the file keeps its name.
+    final into = Directory(
+      '${openFolder().path}${Platform.pathSeparator}'
+      '${DateTime.now().millisecondsSinceEpoch}',
+    );
+    final sent = widget.server.pullFromPhone(_child(name), into: into);
+    setState(
+      () => _note = sent ? 'Opening $name…' : 'No phone is connected.',
     );
   }
 
@@ -96,7 +152,20 @@ class _PhoneFilesState extends State<PhoneFiles> {
         foregroundDecoration: _dragging
             ? BoxDecoration(border: Border.all(color: Colors.blue, width: 4))
             : null,
-        child: FutureBuilder<ListResult>(
+        child: Column(
+          children: [
+            TextField(
+              controller: _search,
+              onChanged: (_) => setState(() {}),
+              decoration: const InputDecoration(
+                prefixIcon: Icon(Icons.search),
+                hintText: 'Search this folder',
+                isDense: true,
+              ),
+            ),
+            const SizedBox(height: 8),
+            _quickRow(),
+            Expanded(child: FutureBuilder<ListResult>(
           future: _list,
           builder: (context, snapshot) {
             final result = snapshot.data;
@@ -110,10 +179,18 @@ class _PhoneFilesState extends State<PhoneFiles> {
             if (result.entries.isEmpty) {
               return const Center(child: Text('Empty folder.'));
             }
+            final query = _search.text.trim().toLowerCase();
+            final entries = [
+              for (final entry in result.entries)
+                if (entry.name.toLowerCase().contains(query)) entry,
+            ];
+            if (entries.isEmpty) {
+              return const Center(child: Text('Nothing found.'));
+            }
             return ListView.builder(
-              itemCount: result.entries.length,
+              itemCount: entries.length,
               itemBuilder: (context, i) {
-                final entry = result.entries[i];
+                final entry = entries[i];
                 final mb = (entry.size / (1024 * 1024)).toStringAsFixed(1);
                 final tile = ListTile(
                   leading: !entry.isFolder && hasThumb(entry.name)
@@ -140,8 +217,8 @@ class _PhoneFilesState extends State<PhoneFiles> {
                     icon: const Icon(Icons.download),
                   ),
                   onTap: entry.isFolder
-                      ? () => _open(_child(entry.name))
-                      : null,
+                      ? () => _enter(_child(entry.name))
+                      : () => _view(entry.name),
                 );
                 final path = _child(entry.name);
                 return Draggable<String>(
@@ -160,6 +237,8 @@ class _PhoneFilesState extends State<PhoneFiles> {
               },
             );
           },
+        )),
+          ],
         ),
         ),
       ),

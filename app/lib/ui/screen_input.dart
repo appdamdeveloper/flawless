@@ -85,11 +85,22 @@ class _ScreenInputState extends State<ScreenInput> {
   /// A swipe from [from] by [move], in parts of the picture. It starts further
   /// back when the edge would cut it short.
   void _swipe(Offset from, Offset move, int ms) {
-    double start(double at, double by) =>
-        by > 0 ? at.clamp(0.0, 1.0 - by) : at.clamp(-by, 1.0);
-    final dx = move.dx.clamp(-0.8, 0.8);
-    final dy = move.dy.clamp(-0.8, 0.8);
-    final begin = Offset(start(from.dx, dx), start(from.dy, dy));
+    // Away from the edges, where Android reads a swipe as "back".
+    double start(double at, double by) => by > 0
+        ? at.clamp(0.08, 0.92 - by)
+        : at.clamp(0.08 - by, 0.92);
+    // One direction only: fingers never move in a straight line.
+    final sideways = move.dx.abs() > move.dy.abs();
+    final dx = sideways ? move.dx.clamp(-0.7, 0.7) : 0.0;
+    final dy = sideways ? 0.0 : move.dy.clamp(-0.7, 0.7);
+    // From the very top down: the notifications.
+    if (dy > 0 && from.dy < 0.15) {
+      return _send([Offset(from.dx, 0), Offset(from.dx, 0.7)], 250);
+    }
+    final begin = Offset(
+      dx == 0 ? from.dx : start(from.dx, dx),
+      dy == 0 ? from.dy : start(from.dy, dy),
+    );
     _send([begin, begin + Offset(dx, dy)], ms);
   }
 
@@ -106,13 +117,17 @@ class _ScreenInputState extends State<ScreenInput> {
       ..start();
   }
 
-  void _panUpdate(PointerPanZoomUpdateEvent event) => _pan = event.localPan;
+  void _panUpdate(PointerPanZoomUpdateEvent event) => _pan = event.pan;
 
   void _panEnd(PointerPanZoomEndEvent event) {
     final from = _panFrom;
     _panFrom = null;
     // A tiny movement is a resting finger, not a swipe.
     if (from == null || _pan.distance < 8) return;
+    // From the very bottom up: home, with any kind of navigation bar.
+    if (from.dy > 0.85 && -_pan.dy > _pan.dx.abs()) {
+      return widget.onInput(const RemoteInput('home'));
+    }
     // The fingers travel less on a touchpad than on the phone itself.
     _swipe(from, _part(_pan) * 1.5, _panClock.elapsedMilliseconds.clamp(60, 300));
   }

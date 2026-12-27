@@ -5,12 +5,16 @@ import 'package:file_selector/file_selector.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../files/transfer_progress.dart';
+import '../files/received.dart';
 import '../server/desktop_server.dart';
 import '../server/identity.dart';
 import '../server/nearby.dart';
 import '../server/pair_exchange.dart';
+import 'open_file.dart';
 import 'phone_files.dart';
 import 'phone_panel.dart';
+import 'received_list.dart';
+import 'show_in_folder.dart';
 import '../server/outbox.dart';
 import '../server/pairing.dart';
 import '../server/screen_monitor.dart';
@@ -60,6 +64,19 @@ class _ServerPageState extends State<ServerPage> {
   @override
   void initState() {
     super.initState();
+    clearOpenFolder();
+    final history = File(
+      '${Identity.defaultFile().parent.path}'
+      '${Platform.pathSeparator}history.json',
+    );
+    Received.history.open(
+      read: () async =>
+          await history.exists() ? await history.readAsString() : null,
+      write: (data) async {
+        await history.parent.create(recursive: true);
+        history.writeAsStringSync(data);
+      },
+    );
     _server = DesktopServer(
       token: _token,
       deviceName: Platform.localHostname,
@@ -67,6 +84,15 @@ class _ServerPageState extends State<ServerPage> {
       receiveFolder: _settings.loadReceiveFolder(),
       onTransfer: (progress) {
         if (mounted) setState(() => _transfer = progress);
+        // A file that was clicked in the phone's folders.
+        final path = progress.path;
+        if (progress.done &&
+            path != null &&
+            path.startsWith(openFolder().path)) {
+          openFile(path);
+        } else if (progress.done) {
+          Received.history.add(progress.name, path);
+        }
       },
       onOutgoing: (progress) {
         if (mounted) setState(() => _sent = progress);
@@ -256,6 +282,12 @@ class _ServerPageState extends State<ServerPage> {
         received: _transfer,
         onCancel: _outbox.busy ? _outbox.cancel : null,
       ),
+    ),
+    ReceivedList(
+      onOpen: (file) {
+        final folder = _server.receiveFolder.path;
+        showInFolder(file.path ?? '$folder/${file.name}', folder);
+      },
     ),
   ];
 

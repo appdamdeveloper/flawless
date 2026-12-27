@@ -8,6 +8,7 @@ import '../files/file_sink.dart';
 import '../files/lanes.dart';
 import '../files/resume.dart';
 import '../files/transfer_progress.dart';
+import '../files/received.dart';
 import '../files/transfers.dart';
 import '../protocol/frame_codec.dart';
 import '../protocol/messages.dart';
@@ -209,6 +210,7 @@ class FileDownloader {
     }
     _name = await sink.finish();
     _saved = true;
+    Received.history.add(_name);
     _report(done: true);
     write(const FileResult(true));
     await _close(socket, replies);

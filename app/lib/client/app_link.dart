@@ -1,5 +1,7 @@
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 
+import '../files/received.dart';
 import '../server/pairing.dart';
 import 'connection_session.dart';
 import 'keep_alive.dart';
@@ -10,6 +12,11 @@ class AppLink extends ChangeNotifier {
   AppLink._() {
     // The button in the notification.
     KeepAlive.onDisconnect(disconnect);
+    const files = MethodChannel('flawless/files');
+    Received.history.open(
+      read: () => files.invokeMethod<String>('loadHistory'),
+      write: (data) => files.invokeMethod<void>('saveHistory', data),
+    );
   }
 
   static final instance = AppLink._();

@@ -3,9 +3,11 @@ import 'package:mobile_scanner/mobile_scanner.dart';
 
 import '../client/app_link.dart';
 import '../client/connection_session.dart';
+import '../files/file_sink.dart';
 import 'access_button.dart';
 import 'control_button.dart';
 import 'receive_panel.dart';
+import 'received_list.dart';
 import 'scan_frame.dart';
 import 'screen_button.dart';
 import 'send_panel.dart';
@@ -214,6 +216,8 @@ class _ScanPageState extends State<ScanPage> with WidgetsBindingObserver {
                 child: TextBox(shared: session.text),
               ),
             ),
+            gap,
+            ReceivedList(onOpen: (_) => showDownloads()),
           ],
         ),
       ),
