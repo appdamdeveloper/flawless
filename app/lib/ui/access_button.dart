@@ -45,9 +45,12 @@ class _AccessButtonState extends State<AccessButton>
   @override
   Widget build(BuildContext context) {
     if (!_missing) return const SizedBox.shrink();
-    return const OutlinedButton(
-      onPressed: askFileAccess,
-      child: Text('Allow file access'),
+    return const Padding(
+      padding: EdgeInsets.only(top: 12),
+      child: OutlinedButton(
+        onPressed: askFileAccess,
+        child: Text('Allow file access'),
+      ),
     );
   }
 }

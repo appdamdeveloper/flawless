@@ -77,9 +77,12 @@ class _ControlButtonState extends State<ControlButton>
   @override
   Widget build(BuildContext context) {
     if (!_missing) return const SizedBox.shrink();
-    return OutlinedButton(
-      onPressed: _explain,
-      child: const Text('Allow mouse control'),
+    return Padding(
+      padding: const EdgeInsets.only(top: 12),
+      child: OutlinedButton(
+        onPressed: _explain,
+        child: const Text('Allow mouse control'),
+      ),
     );
   }
 }

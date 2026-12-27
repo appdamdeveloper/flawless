@@ -1,6 +1,5 @@
 import 'package:material_ui/material_ui.dart';
 
-const _cyan = Color(0xFF12C8F5);
 const _blue = Color(0xFF1B5CF0);
 const _violet = Color(0xFF7B2FF7);
 
@@ -70,20 +69,7 @@ class Brand extends StatelessWidget {
       children: [
         Image.asset('assets/logo.png', width: 36, height: 36),
         const SizedBox(width: 10),
-        ShaderMask(
-          blendMode: BlendMode.srcIn,
-          shaderCallback: (bounds) => const LinearGradient(
-            colors: [_cyan, _blue, _violet],
-          ).createShader(bounds),
-          child: const Text(
-            'Flawless',
-            style: TextStyle(
-              fontSize: 24,
-              fontWeight: FontWeight.w800,
-              fontStyle: FontStyle.italic,
-            ),
-          ),
-        ),
+        Image.asset('assets/wordmark.png', height: 26, semanticLabel: 'Flawless'),
       ],
     );
   }

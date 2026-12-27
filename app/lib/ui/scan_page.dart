@@ -102,6 +102,23 @@ class _ScanPageState extends State<ScanPage> with WidgetsBindingObserver {
             'Point the camera at the code on your computer',
             textAlign: TextAlign.center,
           ),
+          ListenableBuilder(
+            listenable: _link.queue,
+            builder: (context, _) => _link.queue.waiting == 0
+                ? const SizedBox.shrink()
+                : Padding(
+                    padding: const EdgeInsets.only(top: 24),
+                    child: Column(
+                      children: [
+                        Text('Files ready to send: ${_link.queue.waiting}'),
+                        TextButton(
+                          onPressed: _link.queue.cancel,
+                          child: const Text('Cancel'),
+                        ),
+                      ],
+                    ),
+                  ),
+          ),
         ],
       ),
     );
@@ -131,44 +148,74 @@ class _ScanPageState extends State<ScanPage> with WidgetsBindingObserver {
 
   Widget _linkedView(ConnectionSession session) {
     final connected = session.state == LinkState.connected;
-    return Padding(
-      padding: const EdgeInsets.all(12),
-      child: Column(
-        children: [
-          Row(
-            children: [
-              Icon(
-                connected ? Icons.check_circle : Icons.sync,
-                color: connected ? Colors.green : Colors.orange,
+    const gap = SizedBox(height: 16);
+    // Not a ListView: it would dispose the panels that scroll away.
+    return SafeArea(
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Panel(
+              child: Column(
+                children: [
+                  Row(
+                    children: [
+                      Icon(
+                        connected ? Icons.check_circle : Icons.sync,
+                        color: connected ? Colors.green : Colors.orange,
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Text(
+                          connected
+                              ? 'Connected to ${session.serverName}'
+                              : 'Reconnecting to ${session.serverName}…',
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+                  Wrap(
+                    spacing: 12,
+                    children: [
+                      if (!connected)
+                        TextButton(
+                          onPressed: session.retryNow,
+                          child: const Text('Retry now'),
+                        ),
+                      TextButton(
+                        onPressed: _link.disconnect,
+                        child: Text(connected ? 'Disconnect' : 'Cancel'),
+                      ),
+                    ],
+                  ),
+                ],
               ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: Text(
-                  connected
-                      ? 'Connected to ${session.serverName}'
-                      : 'Reconnecting to ${session.serverName}…',
-                ),
+            ),
+            gap,
+            ReceivePanel(session: session),
+            SendPanel(queue: _link.queue),
+            gap,
+            Panel(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  ScreenButton(session: session),
+                  const AccessButton(),
+                  const ControlButton(),
+                ],
               ),
-              if (!connected)
-                TextButton(
-                  onPressed: session.retryNow,
-                  child: const Text('Retry now'),
-                ),
-              TextButton(
-                onPressed: _link.disconnect,
-                child: Text(connected ? 'Disconnect' : 'Cancel'),
+            ),
+            gap,
+            Panel(
+              child: SizedBox(
+                height: 180,
+                child: TextBox(shared: session.text),
               ),
-            ],
-          ),
-          const SizedBox(height: 8),
-          Expanded(child: TextBox(shared: session.text)),
-          const SizedBox(height: 8),
-          ScreenButton(session: session),
-          const AccessButton(),
-          const ControlButton(),
-          ReceivePanel(session: session),
-          SendPanel(session: session),
-        ],
+            ),
+          ],
+        ),
       ),
     );
   }

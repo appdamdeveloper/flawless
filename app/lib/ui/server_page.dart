@@ -5,15 +5,18 @@ import 'package:file_selector/file_selector.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../files/transfer_progress.dart';
-import '../security/server_certificate.dart';
-import '../server/computer_code.dart';
 import '../server/desktop_server.dart';
+import '../server/identity.dart';
+import '../server/nearby.dart';
+import '../server/pair_exchange.dart';
 import 'phone_files.dart';
+import 'phone_panel.dart';
 import '../server/outbox.dart';
 import '../server/pairing.dart';
 import '../server/screen_monitor.dart';
 import '../server/settings.dart';
 import 'connect_page.dart';
+import 'pair_dialogs.dart';
 import 'pairing_view.dart';
 import 'screen_player.dart';
 import 'screen_view.dart';
@@ -32,8 +35,9 @@ class ServerPage extends StatefulWidget {
 }
 
 class _ServerPageState extends State<ServerPage> {
-  final String _token = newServerToken();
-  final _certificate = ServerCertificate.generate();
+  final _identity = Identity.load();
+  late final _token = _identity.token;
+  late final _certificate = _identity.certificate;
   late final DesktopServer _server;
   late final Outbox _outbox;
   final _settings = Settings();
@@ -50,6 +54,8 @@ class _ServerPageState extends State<ServerPage> {
   TransferProgress? _sent;
   ScreenStats? _screen;
   final _player = ScreenPlayer();
+  PairHost? _pairing;
+  Nearby? _nearby;
 
   @override
   void initState() {
@@ -96,10 +102,37 @@ class _ServerPageState extends State<ServerPage> {
       final port = await _server.start();
       if (!mounted) return;
       setState(() => _port = port);
+      await _startNearby(port);
       await _refresh();
     } on SocketException catch (e) {
       if (mounted) setState(() => _error = e.message);
     }
+  }
+
+  /// Lets other computers find this one and ask to pair.
+  Future<void> _startNearby(int port) async {
+    final pairing = _pairing = PairHost(
+      certificate: _certificate,
+      token: _token,
+      serverPort: port,
+      ask: _allow,
+    );
+    final pairPort = await pairing.start();
+    if (!mounted) return pairing.stop();
+    final nearby = Nearby(name: Platform.localHostname, pairPort: pairPort);
+    setState(() => _nearby = nearby);
+    await nearby.start();
+  }
+
+  Future<bool> _allow(String name, String number, Future<bool> typed) async {
+    if (!mounted) return false;
+    final allowed = await showDialog<bool>(
+      context: context,
+      barrierDismissible: false,
+      builder: (_) =>
+          AllowPairDialog(name: name, number: number, typed: typed),
+    );
+    return allowed ?? false;
   }
 
   /// Needed when the hotspot is turned on after the app is opened.
@@ -144,6 +177,8 @@ class _ServerPageState extends State<ServerPage> {
   void dispose() {
     _outbox.cancel();
     _server.stop();
+    _pairing?.stop();
+    _nearby?.stop();
     _player.close();
     super.dispose();
   }
@@ -161,11 +196,68 @@ class _ServerPageState extends State<ServerPage> {
     setState(() => _browsing = true);
     await Navigator.of(context).push(
       MaterialPageRoute<void>(
-        builder: (_) => ConnectPage(folder: _server.receiveFolder),
+        builder: (_) =>
+            ConnectPage(folder: _server.receiveFolder, nearby: _nearby),
       ),
     );
     if (mounted) setState(() => _browsing = false);
   }
+
+  /// One column of cards that scrolls when the window is small.
+  Widget _page(List<Widget> cards) => Align(
+    alignment: Alignment.topLeft,
+    child: SingleChildScrollView(
+      padding: const EdgeInsets.all(16),
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 640),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          spacing: 16,
+          children: cards,
+        ),
+      ),
+    ),
+  );
+
+  List<Widget> _cards(int? port) => [
+    Align(alignment: Alignment.centerLeft, child: _statusLine()),
+    Panel(child: SizedBox(height: 180, child: TextBox(shared: _server.text))),
+    // The code is needed only until a device connects.
+    if (_clients.isEmpty)
+      Panel(
+        child: _error != null
+            ? Text('Server failed to start: $_error')
+            : port == null
+            ? const Center(child: CircularProgressIndicator())
+            : _ips.isEmpty
+            ? const Text('No network. Connect to the hotspot, then press refresh.')
+            : PairingView(
+                info: PairingInfo(
+                  ips: _ips,
+                  port: port,
+                  token: _token,
+                  fingerprint: _certificate.fingerprint,
+                ),
+              ),
+      ),
+    Panel(
+      child: SendToPhone(
+        enabled: _clients.isNotEmpty,
+        waiting: _outbox.waiting,
+        onFiles: _sendFiles,
+        onFolder: _sendFolder,
+      ),
+    ),
+    Panel(
+      child: ServerTransfers(
+        folder: _server.receiveFolder.path,
+        onChooseFolder: _chooseFolder,
+        sent: _sent,
+        received: _transfer,
+        onCancel: _outbox.busy ? _outbox.cancel : null,
+      ),
+    ),
+  ];
 
   @override
   Widget build(BuildContext context) {
@@ -193,6 +285,15 @@ class _ServerPageState extends State<ServerPage> {
             icon: const Icon(Icons.folder_open),
           ),
           IconButton(
+            onPressed: () => _say(
+              Identity.forget()
+                  ? 'Right-click the tray icon, Quit, then open Flawless again.'
+                  : 'Could not reset the pairing.',
+            ),
+            tooltip: 'New pairing code',
+            icon: const Icon(Icons.lock_reset),
+          ),
+          IconButton(
             onPressed: _refresh,
             tooltip: 'Refresh addresses',
             icon: const Icon(Icons.refresh),
@@ -215,71 +316,28 @@ class _ServerPageState extends State<ServerPage> {
               width: 3,
             ),
           ),
+          // The phone is always on the right; everything else is on the left.
           child: Row(
-        children: [
-          Expanded(
-            child: Center(
-              child: SingleChildScrollView(
-                padding: const EdgeInsets.all(16),
-                child: Column(
-                  children: [
-                    if (_error != null)
-                      Text('Server failed to start: $_error')
-                    else if (port == null)
-                      const CircularProgressIndicator()
-                    else if (_ips.isEmpty)
-                      const Text(
-                        'No network. Connect to the hotspot, then press '
-                        'refresh.',
-                      )
-                    else
-                      Panel(child: PairingView(
-                        info: PairingInfo(
-                          ips: _ips,
-                          port: port,
-                          token: _token,
-                          fingerprint: _certificate.fingerprint,
-                        ),
-                      )),
-                    const SizedBox(height: 16),
-                    _statusLine(),
-                    const SizedBox(height: 16),
-                    SendToPhone(
-                      enabled: _clients.isNotEmpty,
-                      waiting: _outbox.waiting,
-                      onFiles: _sendFiles,
-                      onFolder: _sendFolder,
-                    ),
-                    ServerTransfers(
-                      folder: _server.receiveFolder.path,
-                      onChooseFolder: _chooseFolder,
-                      sent: _sent,
-                      received: _transfer,
-                      onCancel: _outbox.busy ? _outbox.cancel : null,
-                    ),
-                  ],
+            children: [
+              Expanded(child: _page(_cards(port))),
+              SizedBox(
+                width: (MediaQuery.sizeOf(context).width * .34).clamp(
+                  300.0,
+                  460.0,
                 ),
+                child: _screen == null
+                    ? PhonePanel(
+                        connected: _clients.isNotEmpty,
+                        onAsk: _server.requestScreen,
+                      )
+                    : ScreenView(
+                        player: _player,
+                        stats: _screen!,
+                        onStop: _server.stopScreen,
+                        onInput: _server.sendInput,
+                      ),
               ),
-            ),
-          ),
-          if (_screen != null)
-            Expanded(
-              child: ScreenView(
-                player: _player,
-                stats: _screen!,
-                onStop: _server.stopScreen,
-                onInput: _server.sendInput,
-              ),
-            ),
-          // A small window has no room for three columns.
-          if (_screen == null || MediaQuery.sizeOf(context).width >= 1000)
-            Expanded(
-              child: Padding(
-                padding: const EdgeInsets.all(16),
-                child: Panel(child: TextBox(shared: _server.text)),
-            ),
-          ),
-        ],
+            ],
           ),
         ),
       ),

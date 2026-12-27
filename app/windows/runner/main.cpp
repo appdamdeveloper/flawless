@@ -13,6 +13,18 @@ int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
     CreateAndAttachConsole();
   }
 
+  // One copy only: a second start shows the hidden window.
+  ::CreateMutexW(nullptr, FALSE, L"appdam.Flawless");
+  if (::GetLastError() == ERROR_ALREADY_EXISTS) {
+    HWND first =
+        ::FindWindowW(L"FLUTTER_RUNNER_WIN32_WINDOW", L"Flawless");
+    if (first) {
+      ::AllowSetForegroundWindow(ASFW_ANY);
+      ::PostMessageW(first, kShowWindowMessage, 0, 0);
+    }
+    return EXIT_SUCCESS;
+  }
+
   // Initialize COM, so that it is available for use in the library and/or
   // plugins.
   ::CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);

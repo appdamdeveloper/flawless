@@ -4,6 +4,7 @@ import '../client/connection_session.dart';
 import '../client/file_downloader.dart';
 import '../files/file_sink.dart';
 import '../files/transfer_progress.dart';
+import 'theme.dart';
 import 'transfer_tile.dart';
 
 /// Shows on the phone a file that comes from the computer.
@@ -57,18 +58,29 @@ class _ReceivePanelState extends State<ReceivePanel> {
   Widget build(BuildContext context) {
     final progress = _progress;
     if (progress == null) return const SizedBox.shrink();
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        TransferTile(progress: progress),
-        if (progress.done) const Text('Saved in: Downloads/Flawless'),
-        if (!progress.finished)
-          TextButton(
-            onPressed: () => _downloader?.cancel(),
-            child: const Text('Cancel receiving'),
-          ),
-        const SizedBox(height: 8),
-      ],
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 16),
+      child: Panel(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            TransferTile(
+              progress: progress,
+              doneTitle: 'File received',
+              doneDetail: progress.name.startsWith('/')
+                  ? 'Saved on this phone'
+                  : 'Saved in Downloads/Flawless',
+              action: 'Open Downloads',
+              onAction: showDownloads,
+            ),
+            if (!progress.finished)
+              TextButton(
+                onPressed: () => _downloader?.cancel(),
+                child: const Text('Cancel receiving'),
+              ),
+          ],
+        ),
+      ),
     );
   }
 }

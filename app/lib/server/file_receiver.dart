@@ -131,7 +131,7 @@ class FileReceiver {
     ].join('/');
     _finished = true;
     _saved = true;
-    _report(done: true);
+    _report(done: true, path: saved.path);
     return const FileResult(true);
   }
 
@@ -147,7 +147,12 @@ class FileReceiver {
     _report(error: error);
   }
 
-  void _report({bool done = false, bool waiting = false, String? error}) =>
+  void _report({
+    bool done = false,
+    bool waiting = false,
+    String? error,
+    String? path,
+  }) =>
       onProgress?.call(
         TransferProgress(
           name: _name,
@@ -157,6 +162,7 @@ class FileReceiver {
           done: done,
           waiting: waiting,
           error: error,
+          path: path,
         ),
       );
 }

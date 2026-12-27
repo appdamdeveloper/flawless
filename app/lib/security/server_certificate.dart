@@ -5,7 +5,7 @@ import 'package:basic_utils/basic_utils.dart';
 
 import 'fingerprint.dart';
 
-/// A self-signed certificate that lives as long as the app is open.
+/// A self-signed certificate, kept between runs (see identity.dart).
 /// The phone trusts it only because its fingerprint is in the QR code.
 class ServerCertificate {
   ServerCertificate._(this._certificatePem, this._keyPem, this.fingerprint);
@@ -32,8 +32,22 @@ class ServerCertificate {
     );
   }
 
+  /// Loads a saved one. Throws if it is damaged.
+  factory ServerCertificate.fromPem(String certificate, String key) {
+    final loaded = ServerCertificate._(
+      certificate,
+      key,
+      certificateFingerprint(CryptoUtils.getBytesFromPEMString(certificate)),
+    );
+    loaded.context();
+    return loaded;
+  }
+
   final String _certificatePem;
   final String _keyPem;
+
+  String get certificatePem => _certificatePem;
+  String get keyPem => _keyPem;
 
   /// SHA-256 of the certificate, as hex.
   final String fingerprint;

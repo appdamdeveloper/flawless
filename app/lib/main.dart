@@ -20,8 +20,8 @@ class FlawlessApp extends StatelessWidget {
   Widget build(BuildContext context) {
     return MaterialApp(
       title: 'Flawless',
-      theme: flawlessTheme(Brightness.light),
-      darkTheme: flawlessTheme(Brightness.dark),
+      // Always dark: the name from the logo is nearly white.
+      theme: flawlessTheme(Brightness.dark),
       home: Platform.isWindows ? const ServerPage() : const ScanPage(),
     );
   }

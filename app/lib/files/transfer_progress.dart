@@ -8,7 +8,11 @@ class TransferProgress {
     this.done = false,
     this.waiting = false,
     this.error,
+    this.path,
   });
+
+  /// Where a received file was saved, when it is known.
+  final String? path;
 
   final String name;
   final int size;

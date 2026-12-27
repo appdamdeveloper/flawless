@@ -3,6 +3,13 @@
 #include <optional>
 
 #include "flutter/generated_plugin_registrant.h"
+#include "resource.h"
+
+namespace {
+constexpr UINT kTrayMessage = WM_APP + 1;
+constexpr UINT kOpenCommand = 1;
+constexpr UINT kQuitCommand = 2;
+}  // namespace
 
 FlutterWindow::FlutterWindow(const flutter::DartProject& project)
     : project_(project) {}
@@ -41,10 +48,54 @@ bool FlutterWindow::OnCreate() {
   // window is shown. It is a no-op if the first frame hasn't completed yet.
   flutter_controller_->ForceRedraw();
 
+  taskbar_created_ = RegisterWindowMessageW(L"TaskbarCreated");
+  AddTrayIcon();
+
   return true;
 }
 
+void FlutterWindow::AddTrayIcon() {
+  tray_ = {};
+  tray_.cbSize = sizeof(tray_);
+  tray_.hWnd = GetHandle();
+  tray_.uID = 1;
+  tray_.uFlags = NIF_ICON | NIF_MESSAGE | NIF_TIP;
+  tray_.uCallbackMessage = kTrayMessage;
+  tray_.hIcon = LoadIcon(GetModuleHandle(nullptr),
+                         MAKEINTRESOURCE(IDI_APP_ICON));
+  wcscpy_s(tray_.szTip, L"Flawless");
+  Shell_NotifyIconW(NIM_ADD, &tray_);
+}
+
+void FlutterWindow::Reveal() {
+  ShowWindow(GetHandle(), IsIconic(GetHandle()) ? SW_RESTORE : SW_SHOW);
+  SetForegroundWindow(GetHandle());
+}
+
+void FlutterWindow::ShowTrayMenu() {
+  POINT cursor;
+  GetCursorPos(&cursor);
+  HMENU menu = CreatePopupMenu();
+  AppendMenuW(menu, MF_STRING, kOpenCommand, L"Open Flawless");
+  AppendMenuW(menu, MF_STRING, kQuitCommand, L"Quit");
+  // Without this the menu stays open after a click elsewhere.
+  SetForegroundWindow(GetHandle());
+  const UINT command =
+      TrackPopupMenu(menu, TPM_RETURNCMD | TPM_RIGHTBUTTON, cursor.x, cursor.y,
+                     0, GetHandle(), nullptr);
+  DestroyMenu(menu);
+  if (command == kOpenCommand) {
+    Reveal();
+  } else if (command == kQuitCommand) {
+    DestroyWindow(GetHandle());
+  }
+}
+
 void FlutterWindow::OnDestroy() {
+  if (tray_.cbSize != 0) {
+    Shell_NotifyIconW(NIM_DELETE, &tray_);
+    tray_.cbSize = 0;
+  }
   drop_channel_ = nullptr;
   video_channel_ = nullptr;
   if (flutter_controller_) {
@@ -58,6 +109,35 @@ LRESULT
 FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
                               WPARAM const wparam,
                               LPARAM const lparam) noexcept {
+  // Before Flutter, which would treat closing as quitting.
+  if (message == WM_CLOSE) {
+    ShowWindow(hwnd, SW_HIDE);
+    if (!told_) {
+      told_ = true;
+      NOTIFYICONDATAW note = tray_;
+      note.uFlags = NIF_INFO;
+      wcscpy_s(note.szInfoTitle, L"Flawless is still running");
+      wcscpy_s(note.szInfo, L"Files still arrive. Right-click the icon to quit.");
+      Shell_NotifyIconW(NIM_MODIFY, &note);
+    }
+    return 0;
+  }
+  // The installer or Windows asks the app to end.
+  if (message == WM_ENDSESSION && wparam) {
+    DestroyWindow(hwnd);
+    return 0;
+  }
+  if (message == kTrayMessage) {
+    if (LOWORD(lparam) == WM_LBUTTONUP) Reveal();
+    if (LOWORD(lparam) == WM_RBUTTONUP) ShowTrayMenu();
+    return 0;
+  }
+  if (message == kShowWindowMessage) {
+    Reveal();
+    return 0;
+  }
+  if (taskbar_created_ != 0 && message == taskbar_created_) AddTrayIcon();
+
   // Give Flutter, including plugins, an opportunity to handle window messages.
   if (flutter_controller_) {
     std::optional<LRESULT> result =

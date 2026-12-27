@@ -3,12 +3,16 @@
 
 #include <flutter/dart_project.h>
 #include <flutter/flutter_view_controller.h>
+#include <shellapi.h>
 
 #include <memory>
 
 #include "drop_folder.h"
 #include "video_view.h"
 #include "win32_window.h"
+
+// Sent by a second copy of the app, so that the first one shows itself.
+constexpr UINT kShowWindowMessage = WM_APP + 2;
 
 // A window that does nothing but host a Flutter view.
 class FlutterWindow : public Win32Window {
@@ -25,6 +29,15 @@ class FlutterWindow : public Win32Window {
                          LPARAM const lparam) noexcept override;
 
  private:
+  // Closing only hides the window: files still arrive. Quit is in the tray.
+  void AddTrayIcon();
+  void Reveal();
+  void ShowTrayMenu();
+
+  NOTIFYICONDATAW tray_{};
+  UINT taskbar_created_ = 0;
+  bool told_ = false;
+
   // The project to run.
   flutter::DartProject project_;
 

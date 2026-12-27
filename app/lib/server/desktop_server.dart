@@ -59,6 +59,12 @@ class DesktopServer {
     }
   }
 
+  /// Asks the first connected phone to share its screen. The user decides.
+  void requestScreen() {
+    if (_clients.isEmpty) return;
+    _clients.keys.first.add(const RemoteInput('share').toFrame().encode());
+  }
+
   /// Ends the screen sharing from this side.
   void stopScreen() {
     final video = _video;

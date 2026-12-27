@@ -13,6 +13,10 @@ abstract class FileSink {
   Future<void> discard();
 }
 
+/// Opens the phone's Downloads.
+Future<void> showDownloads() =>
+    const MethodChannel('flawless/files').invokeMethod<void>('showDownloads');
+
 /// A file in Downloads/Flawless on the phone (see MainActivity.kt).
 class DownloadFile implements FileSink {
   static const _channel = MethodChannel('flawless/files');

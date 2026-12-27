@@ -249,3 +249,10 @@
 - المرحلة 3 (شكل صفحة الـ Scan: ui/scan_frame.dart و assets/wordmark.png) والمرحلة 4 (خلفية الأيقونة #D6D9DE) اتسلّموا في flawless-18.zip، لسه ما اتجربوش
 - المرحلة 2 (Share) متأجلة لحد تأكيد تجربة المرحلة 1
 - أولوية النقل على الفيديو: جودة العرض 2Mbps طول ما فيه ملف بيتنقل (files/transfers.dart)، flawless-19.zip، لسه ما اتجربتش
+- المراحل 2 (Share: Share.kt و client/send_queue.dart) و5 (نهاية النقل) و6 (واجهة الموبايل) في flawless-19b.zip، لسه ما اتجربوش
+- flawless-19c.zip: حالة الإشعار الصحيحة، والديسكتوب بيفضل في الـ tray (windows/runner). لسه ما اتجربش
+- flawless-19d.zip: الاقتران محفوظ على الديسكتوب (server/identity.dart + test/identity_test.dart). لسه ما اتجربش
+- flawless-19e.zip: خريطة اللابات والاقتران برقم (nearby, pair_exchange, radar_view, pair_dialogs + test/pair_test.dart). لسه ما اتجربش
+- flawless-19f.zip: مربع النص أصغر، واجهة الديسكتوب كروت، wordmark في الشريط العلوي، والتطبيق دايماً داكن. لسه ما اتجربش
+- flawless-19g.zip: سوايب بصبعين من التاتش باد على صورة الموبايل (ui/screen_input.dart). لسه ما اتجربش
+- flawless-19h.zip: مكان الموبايل دايماً على يمين الديسكتوب (ui/phone_panel.dart)، Tap to connect بيطلب مشاركة الشاشة والموبايل يوافق. لسه ما اتجربش

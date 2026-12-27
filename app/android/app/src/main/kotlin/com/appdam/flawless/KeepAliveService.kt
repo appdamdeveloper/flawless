@@ -19,6 +19,19 @@ private const val DISCONNECT = "com.appdam.flawless.DISCONNECT"
 
 /** Keeps the app, the CPU and Wi-Fi awake while a computer is connected. */
 class KeepAliveService : Service() {
+    companion object {
+        private var online = true
+        private var running: KeepAliveService? = null
+
+        /** Changes what the notification says while the service runs. */
+        fun setOnline(value: Boolean) {
+            online = value
+            val service = running ?: return
+            service.getSystemService(NotificationManager::class.java)
+                .notify(NOTIFICATION, service.notification())
+        }
+    }
+
     private var cpu: PowerManager.WakeLock? = null
     private var wifi: WifiManager.WifiLock? = null
 
@@ -28,6 +41,12 @@ class KeepAliveService : Service() {
         if (intent?.action == DISCONNECT) {
             // Dart closes the connection, then stops this service.
             if (!FlawlessEngine.disconnect(this)) stopSelf()
+            return START_NOT_STICKY
+        }
+        // Only here to keep the permission to read the shared files.
+        if (intent?.action == ACTION_HOLD) return START_NOT_STICKY
+        if (intent?.action == ACTION_CANCEL) {
+            FlawlessEngine.tell("flawless/share", "cancel")
             return START_NOT_STICKY
         }
         try {
@@ -40,6 +59,7 @@ class KeepAliveService : Service() {
             } else {
                 startForeground(NOTIFICATION, notification())
             }
+            running = this
             lock()
         } catch (e: Exception) {
             stopSelf()
@@ -81,7 +101,10 @@ class KeepAliveService : Service() {
         return builder
             .setSmallIcon(R.drawable.ic_notification)
             .setContentTitle("Flawless")
-            .setContentText("Connected to your computer")
+            .setContentText(
+                if (online) "Connected to your computer"
+                else "Not connected. Trying to reconnect…",
+            )
             .setContentIntent(open)
             .setOngoing(true)
             .build()
@@ -99,6 +122,7 @@ class KeepAliveService : Service() {
     }
 
     override fun onDestroy() {
+        running = null
         cpu?.release()
         wifi?.release()
         cpu = null

@@ -3,6 +3,7 @@ import 'package:flutter/foundation.dart';
 import '../server/pairing.dart';
 import 'connection_session.dart';
 import 'keep_alive.dart';
+import 'send_queue.dart';
 
 /// The phone's connection. It belongs to the app, not to a page.
 class AppLink extends ChangeNotifier {
@@ -12,6 +13,11 @@ class AppLink extends ChangeNotifier {
   }
 
   static final instance = AppLink._();
+
+  /// Grows each time the computer asks to see the screen.
+  final screenRequests = ValueNotifier(0);
+
+  late final queue = SendQueue(() => _session);
 
   ConnectionSession? get session => _session;
   ConnectionSession? _session;
@@ -38,9 +44,12 @@ class AppLink extends ChangeNotifier {
           session.state == LinkState.connected ||
               session.state == LinkState.reconnecting,
         );
+        KeepAlive.online(session.state == LinkState.connected);
         notifyListeners();
+        queue.pump();
       },
     );
+    session.onScreenRequest = () => screenRequests.value++;
     _session = session;
     notifyListeners();
     session.start();
@@ -48,6 +57,11 @@ class AppLink extends ChangeNotifier {
 
   /// Ends the session, so that a new code can be scanned.
   void disconnect() {
+    // Shared files still wait if no computer was connected.
+    final state = _session?.state;
+    if (state == LinkState.connected || state == LinkState.reconnecting) {
+      queue.cancel();
+    }
     _session?.stop();
     _session = null;
     _message = null;

@@ -1,142 +1,105 @@
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../client/connection_session.dart';
-import '../client/file_sender.dart';
+import '../client/send_queue.dart';
 import '../files/file_source.dart';
-import '../files/transfer_progress.dart';
+import 'theme.dart';
 import 'transfer_tile.dart';
 
 /// The send buttons on the phone, with the progress of the transfer.
 class SendPanel extends StatefulWidget {
-  const SendPanel({super.key, required this.session});
+  const SendPanel({super.key, required this.queue});
 
-  final ConnectionSession session;
+  final SendQueue queue;
 
   @override
   State<SendPanel> createState() => _SendPanelState();
 }
 
 class _SendPanelState extends State<SendPanel> {
-  FileSender? _sender;
-  TransferProgress? _progress;
-  bool _busy = false;
+  bool _picking = false;
 
-  /// True from the first file to the last one.
-  bool _sending = false;
-  bool _cancelled = false;
-  String _count = '';
-
-  Future<void> _send({bool folder = false}) async {
-    setState(() => _busy = true);
-    _cancelled = false;
+  Future<void> _pick({bool folder = false}) async {
+    setState(() => _picking = true);
     try {
       final chosen = folder
           ? await PickedFile.chooseFolder()
           : await PickedFile.choose();
-      if (!mounted || chosen == null) return;
-      if (chosen.isEmpty) {
-        if (folder) _say('This folder has no files.');
-        return;
-      }
-      setState(() => _sending = true);
-      for (var i = 0; i < chosen.length; i++) {
-        if (!mounted || _cancelled) break;
-        setState(() => _count = '${i + 1} of ${chosen.length}');
-        if (!await _sendOne(chosen[i])) break;
-      }
+      if (chosen == null) return;
+      if (folder && chosen.isEmpty) _say('This folder has no files.');
+      widget.queue.add(chosen);
     } on PlatformException {
-      if (mounted) _say(folder ? 'Cannot read this folder.' : 'Cannot open this file.');
+      _say(folder ? 'Cannot read this folder.' : 'Cannot open this file.');
     } finally {
-      if (mounted) {
-        setState(() {
-          _busy = false;
-          _sending = false;
-        });
-      }
+      if (mounted) setState(() => _picking = false);
     }
   }
 
-  /// Returns false when the rest of the files should not be sent.
-  Future<bool> _sendOne(PickedInfo chosen) async {
-    final file = await PickedFile.open(chosen);
-    if (!mounted || file.size < 0) {
-      await file.close();
-      if (mounted) _say('A file with no known size was skipped.');
-      return mounted;
-    }
-    if (_cancelled) {
-      await file.close();
-      return false;
-    }
-    final connection = widget.session.connection;
-    // While the picker is open the link can drop for a moment.
-    final sender = _sender = FileSender(
-      widget.session.info,
-      ip: connection?.ip ?? widget.session.lastIp,
-      deviceName: widget.session.deviceName,
-      currentIp: () =>
-          widget.session.connection?.ip ?? widget.session.lastIp,
+  void _say(String text) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context)
+        .showSnackBar(SnackBar(content: Text(text)));
+  }
+
+  Widget _button(IconData icon, String label, VoidCallback onPressed) {
+    return Expanded(
+      child: FilledButton.tonal(
+        onPressed: _picking ? null : onPressed,
+        style: FilledButton.styleFrom(
+          padding: const EdgeInsets.symmetric(vertical: 18),
+        ),
+        child: Column(
+          children: [Icon(icon, size: 30), const SizedBox(height: 8), Text(label)],
+        ),
+      ),
     );
-    var ok = false;
-    await sender.send(file, (progress) {
-      ok = progress.done;
-      if (mounted) setState(() => _progress = progress);
-    });
-    _sender = null;
-    return ok;
-  }
-
-  void _say(String text) => ScaffoldMessenger.of(context)
-      .showSnackBar(SnackBar(content: Text(text)));
-
-  @override
-  void dispose() {
-    _cancelled = true;
-    _sender?.cancel();
-    super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
-    final progress = _progress;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        if (progress != null) ...[
-          Text('File $_count'),
-          TransferTile(progress: progress),
-          const SizedBox(height: 8),
-        ],
-        if (_sending)
-          OutlinedButton(
-            onPressed: () {
-              _cancelled = true;
-              _sender?.cancel();
-            },
-            child: const Text('Cancel all'),
-          )
-        else
-          Row(
+    return ListenableBuilder(
+      listenable: widget.queue,
+      builder: (context, _) {
+        final queue = widget.queue;
+        final progress = queue.progress;
+        return Panel(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Expanded(
-                child: FilledButton.icon(
-                  onPressed: _busy ? null : _send,
-                  icon: const Icon(Icons.upload_file),
-                  label: const Text('Send files'),
+              if (progress != null) ...[
+                if (queue.sending) ...[
+                  Text('File ${queue.sent + 1} of ${queue.total}'),
+                  const SizedBox(height: 8),
+                ],
+                TransferTile(
+                  progress: progress,
+                  doneTitle: queue.total > 1
+                      ? '${queue.sent} files sent'
+                      : 'File sent',
                 ),
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: FilledButton.icon(
-                  onPressed: _busy ? null : () => _send(folder: true),
-                  icon: const Icon(Icons.drive_folder_upload),
-                  label: const Text('Send folder'),
+                const SizedBox(height: 16),
+              ],
+              if (queue.sending)
+                OutlinedButton(
+                  onPressed: queue.cancel,
+                  child: const Text('Cancel all'),
+                )
+              else
+                Row(
+                  children: [
+                    _button(Icons.upload_file, 'Send files', _pick),
+                    const SizedBox(width: 12),
+                    _button(
+                      Icons.drive_folder_upload,
+                      'Send folder',
+                      () => _pick(folder: true),
+                    ),
+                  ],
                 ),
-              ),
             ],
           ),
-      ],
+        );
+      },
     );
   }
 }

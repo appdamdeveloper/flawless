@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../files/transfer_progress.dart';
+import 'show_in_folder.dart';
 import 'transfer_tile.dart';
 
 /// The receive folder and the progress of both directions on the server page.
@@ -42,8 +43,14 @@ class ServerTransfers extends StatelessWidget {
         ],
         if (received != null) ...[
           const SizedBox(height: 16),
-          TransferTile(progress: received),
-          if (received.done) SelectableText('Saved in: $folder'),
+          TransferTile(
+            progress: received,
+            doneTitle: 'File received',
+            doneDetail: 'Saved in: ${received.path ?? folder}',
+            action: 'Show in folder',
+            onAction: () =>
+                showInFolder(received.path ?? '$folder/${received.name}', folder),
+          ),
         ],
       ],
     );

@@ -46,7 +46,16 @@ object FlawlessEngine {
         channels?.close()
         channels = null
         engine = null
+        ShareInbox.clear()
         old.destroy()
+    }
+
+    /** Tells Dart, if it runs, that files were shared. */
+    fun shared() = tell("flawless/share", "added")
+
+    fun tell(channel: String, method: String) {
+        val running = engine ?: return
+        MethodChannel(running.dartExecutor.binaryMessenger, channel).invokeMethod(method, null)
     }
 
     /** The button in the notification. Returns false if there is no Dart code. */

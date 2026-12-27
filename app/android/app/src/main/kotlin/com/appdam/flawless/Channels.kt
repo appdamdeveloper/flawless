@@ -1,5 +1,6 @@
 package com.appdam.flawless
 
+import android.app.DownloadManager
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -28,6 +29,7 @@ class Channels(private val context: Context, messenger: BinaryMessenger) {
         setUpScreen(messenger)
         setUpControl(messenger)
         setUpFiles(messenger)
+        ShareInbox.channel(context, messenger)
         MethodChannel(messenger, "flawless/access").setMethodCallHandler { call, result ->
             when (call.method) {
                 "has" -> result.success(hasAccess(context))
@@ -62,6 +64,10 @@ class Channels(private val context: Context, messenger: BinaryMessenger) {
                 } catch (e: Exception) {
                     result.error("service", e.message, null)
                 }
+                "online" -> {
+                    KeepAliveService.setOnline(call.arguments as Boolean)
+                    result.success(null)
+                }
                 "stop" -> {
                     FlawlessEngine.keep = false
                     context.stopService(Intent(context, KeepAliveService::class.java))
@@ -88,11 +94,23 @@ class Channels(private val context: Context, messenger: BinaryMessenger) {
 
     private fun startKeepAlive() {
         val intent = Intent(context, KeepAliveService::class.java)
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            context.startForegroundService(intent)
-        } else {
-            context.startService(intent)
+        ShareInbox.grant(intent)
+        val start = {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                context.startForegroundService(intent)
+            } else {
+                context.startService(intent)
+            }
         }
+        try {
+            start()
+        } catch (e: SecurityException) {
+            // The permission of an old share is gone: start without it.
+            intent.clipData = null
+            intent.flags = 0
+            start()
+        }
+        ShareInbox.granted()
         FlawlessEngine.activity?.askNotifications()
     }
 
@@ -181,6 +199,14 @@ class Channels(private val context: Context, messenger: BinaryMessenger) {
                         call.method == "pick" -> activity.pick(result)
                         else -> activity.pickFolder(result)
                     }
+                }
+                "showDownloads" -> {
+                    runCatching {
+                        FlawlessEngine.activity?.startActivity(
+                            Intent(DownloadManager.ACTION_VIEW_DOWNLOADS),
+                        )
+                    }
+                    result.success(null)
                 }
                 "open" -> {
                     val uri = Uri.parse(call.arguments as String)

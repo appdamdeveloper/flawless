@@ -27,6 +27,9 @@ class ConnectionSession {
   /// The computer wants to send a file.
   void Function(int id)? onFile;
 
+  /// The computer asks to see the screen.
+  void Function()? onScreenRequest;
+
   final PairingInfo info;
   final String deviceName;
   final void Function()? onChanged;
@@ -68,7 +71,9 @@ class ConnectionSession {
           onText: (update) => text.accept(update, winsTie: true),
           onFile: (id) => onFile?.call(id),
           onPull: _pulls.add,
-          onInput: applyInput,
+          onInput: (input) => input.action == 'share'
+              ? onScreenRequest?.call()
+              : applyInput(input),
         );
         if (_stopped) return connection.close();
         _connection = connection;

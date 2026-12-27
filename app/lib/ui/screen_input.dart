@@ -6,7 +6,8 @@ import 'package:material_ui/material_ui.dart';
 import '../protocol/messages.dart';
 
 /// Turns the mouse over the picture into touches. A gesture is sent when the
-/// button is released. A right click goes back, the wheel swipes.
+/// button is released. A right click goes back; the wheel and two fingers on
+/// the touchpad swipe in any direction.
 class ScreenInput extends StatefulWidget {
   const ScreenInput({super.key, required this.onInput, required this.child});
 
@@ -21,7 +22,12 @@ class _ScreenInputState extends State<ScreenInput> {
   final _points = <Offset>[];
   final _clock = Stopwatch();
   Timer? _wheel;
-  double _scrolled = 0;
+  Offset _scrolled = Offset.zero;
+
+  /// Where a two finger swipe started, inside the picture.
+  Offset? _panFrom;
+  Offset _pan = Offset.zero;
+  final _panClock = Stopwatch();
   Offset _wheelAt = Offset.zero;
 
   /// From 0 to 1 inside the picture.
@@ -76,18 +82,56 @@ class _ScreenInputState extends State<ScreenInput> {
     _points.clear();
   }
 
+  /// A swipe from [from] by [move], in parts of the picture. It starts further
+  /// back when the edge would cut it short.
+  void _swipe(Offset from, Offset move, int ms) {
+    double start(double at, double by) =>
+        by > 0 ? at.clamp(0.0, 1.0 - by) : at.clamp(-by, 1.0);
+    final dx = move.dx.clamp(-0.8, 0.8);
+    final dy = move.dy.clamp(-0.8, 0.8);
+    final begin = Offset(start(from.dx, dx), start(from.dy, dy));
+    _send([begin, begin + Offset(dx, dy)], ms);
+  }
+
+  Offset _part(Offset pixels) {
+    final size = context.size!;
+    return Offset(pixels.dx / size.width, pixels.dy / size.height);
+  }
+
+  void _panStart(PointerPanZoomStartEvent event) {
+    _panFrom = _place(event.localPosition);
+    _pan = Offset.zero;
+    _panClock
+      ..reset()
+      ..start();
+  }
+
+  void _panUpdate(PointerPanZoomUpdateEvent event) => _pan = event.localPan;
+
+  void _panEnd(PointerPanZoomEndEvent event) {
+    final from = _panFrom;
+    _panFrom = null;
+    // A tiny movement is a resting finger, not a swipe.
+    if (from == null || _pan.distance < 8) return;
+    // The fingers travel less on a touchpad than on the phone itself.
+    _swipe(from, _part(_pan) * 1.5, _panClock.elapsedMilliseconds.clamp(60, 300));
+  }
+
   // Many small wheel steps become one swipe.
   void _scroll(PointerSignalEvent event) {
     if (event is! PointerScrollEvent) return;
-    _scrolled += event.scrollDelta.dy;
+    _scrolled += event.scrollDelta;
     _wheelAt = _place(event.localPosition);
     _wheel ??= Timer(const Duration(milliseconds: 120), () {
       _wheel = null;
       if (!mounted) return;
-      final move = (-_scrolled / context.size!.height).clamp(-0.4, 0.4);
-      _scrolled = 0;
-      final end = Offset(_wheelAt.dx, (_wheelAt.dy + move).clamp(0.0, 1.0));
-      _send([_wheelAt, end], 100);
+      final move = _part(-_scrolled);
+      _scrolled = Offset.zero;
+      _swipe(
+        _wheelAt,
+        Offset(move.dx.clamp(-0.4, 0.4), move.dy.clamp(-0.4, 0.4)),
+        100,
+      );
     });
   }
 
@@ -106,6 +150,9 @@ class _ScreenInputState extends State<ScreenInput> {
       onPointerUp: _up,
       onPointerCancel: (_) => _points.clear(),
       onPointerSignal: _scroll,
+      onPointerPanZoomStart: _panStart,
+      onPointerPanZoomUpdate: _panUpdate,
+      onPointerPanZoomEnd: _panEnd,
       child: widget.child,
     );
   }
