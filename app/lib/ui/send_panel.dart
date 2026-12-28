@@ -41,16 +41,18 @@ class _SendPanelState extends State<SendPanel> {
         .showSnackBar(SnackBar(content: Text(text)));
   }
 
-  Widget _button(IconData icon, String label, VoidCallback onPressed) {
+  Widget _button(
+    IconData icon,
+    String label,
+    VoidCallback onPressed, {
+    bool highlight = false,
+  }) {
     return Expanded(
-      child: FilledButton.tonal(
+      child: ActionTile(
+        icon: icon,
+        label: label,
+        highlight: highlight,
         onPressed: _picking ? null : onPressed,
-        style: FilledButton.styleFrom(
-          padding: const EdgeInsets.symmetric(vertical: 18),
-        ),
-        child: Column(
-          children: [Icon(icon, size: 30), const SizedBox(height: 8), Text(label)],
-        ),
       ),
     );
   }
@@ -87,7 +89,12 @@ class _SendPanelState extends State<SendPanel> {
               else
                 Row(
                   children: [
-                    _button(Icons.upload_file, 'Send files', _pick),
+                    _button(
+                      Icons.upload_file,
+                      'Send files',
+                      _pick,
+                      highlight: true,
+                    ),
                     const SizedBox(width: 12),
                     _button(
                       Icons.drive_folder_upload,

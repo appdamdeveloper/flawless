@@ -204,42 +204,37 @@ class _ScanPageState extends State<ScanPage> with WidgetsBindingObserver {
             ReceivePanel(session: session),
             SendPanel(queue: _link.queue),
             gap,
-            FilledButton.tonalIcon(
-              onPressed: connected
-                  ? () => Navigator.of(context).push(
-                      MaterialPageRoute<void>(
-                        builder: (_) => ComputerFilesPage(session: session),
-                      ),
-                    )
-                  : null,
-              icon: const Icon(Icons.computer),
-              label: const Text('Computer files'),
+            Row(
+              children: [
+                Expanded(
+                  child: ActionTile(
+                    icon: Icons.folder_open,
+                    label: 'Computer files',
+                    onPressed: connected
+                        ? () => Navigator.of(context).push(
+                            MaterialPageRoute<void>(
+                              builder: (_) =>
+                                  ComputerFilesPage(session: session),
+                            ),
+                          )
+                        : null,
+                  ),
+                ),
+                if (Platform.isAndroid) ...[
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: ActionTile(
+                      icon: Icons.desktop_windows,
+                      label: 'Control computer',
+                      onPressed: connected
+                          ? () => _control(session)
+                          : null,
+                    ),
+                  ),
+                ],
+              ],
             ),
             gap,
-            if (Platform.isAndroid) ...[
-            FilledButton.tonalIcon(
-              onPressed: connected
-                  ? () {
-                      if (ScreenShare.sharing) {
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          const SnackBar(
-                            content: Text('Stop sharing your screen first.'),
-                          ),
-                        );
-                        return;
-                      }
-                      Navigator.of(context).push(
-                        MaterialPageRoute<void>(
-                          builder: (_) => ComputerScreenPage(session: session),
-                        ),
-                      );
-                    }
-                  : null,
-              icon: const Icon(Icons.desktop_windows),
-              label: const Text('Control computer'),
-            ),
-            gap,
-            ],
             Panel(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -261,6 +256,20 @@ class _ScanPageState extends State<ScanPage> with WidgetsBindingObserver {
             ReceivedList(onOpen: (_) => showDownloads()),
           ],
         ),
+      ),
+    );
+  }
+
+  void _control(ConnectionSession session) {
+    if (ScreenShare.sharing) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Stop sharing your screen first.')),
+      );
+      return;
+    }
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => ComputerScreenPage(session: session),
       ),
     );
   }

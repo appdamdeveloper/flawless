@@ -41,7 +41,7 @@ target_link_libraries(${BINARY_NAME} PRIVATE
   "ole32.lib" "oleaut32.lib" "shell32.lib" "shlwapi.lib" "uuid.lib")
 target_link_libraries(${BINARY_NAME} PRIVATE
   "mfplat.lib" "mfuuid.lib" "wmcodecdspuuid.lib")
-target_link_libraries(${BINARY_NAME} PRIVATE "windowscodecs.lib" "strmiids.lib")
+target_link_libraries(${BINARY_NAME} PRIVATE "windowscodecs.lib" "strmiids.lib" "d3d11.lib" "dxgi.lib")
 set_source_files_properties("pc_control.cpp" PROPERTIES COMPILE_OPTIONS "/WX-")
 # Warnings from the Media Foundation code must not stop the build.
 set_source_files_properties("video_view.cpp" PROPERTIES COMPILE_OPTIONS "/WX-")

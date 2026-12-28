@@ -1,4 +1,5 @@
 #include <deque>
+#include <memory>
 #include <mutex>
 #include <thread>
 #include "pc_control.h"
@@ -18,6 +19,8 @@
 #include <vector>
 
 using Microsoft::WRL::ComPtr;
+
+#include "gpu_screen.h"
 
 namespace {
 
@@ -242,6 +245,9 @@ void Capture() {
   CoInitializeEx(nullptr, COINIT_MULTITHREADED);
   {
     Encoder encoder;
+    std::unique_ptr<GpuScreen> gpu;
+    ULONGLONG retry = 0;  // When to try the graphics card again.
+    bool was_gpu = false;
     while (true) {
       const ULONGLONG started = GetTickCount64();
       bool force = false;
@@ -262,13 +268,32 @@ void Capture() {
         Sleep(4);
         continue;
       }
-      std::vector<uint8_t> out;
-      const bool ok = Picture(&encoder, force, &out);
+      std::vector<std::vector<uint8_t>> pictures;
+      bool ok = false;
+      if (!gpu && started >= retry) gpu = std::make_unique<GpuScreen>();
+      if (gpu) {
+        ok = gpu->Next(force, &pictures);
+        if (!ok) {
+          gpu.reset();
+          retry = started + 5000;
+        }
+      }
+      if (ok) {
+        was_gpu = true;
+      } else {
+        std::vector<uint8_t> out;
+        // After the card stops, the processor starts with a key frame.
+        ok = Picture(&encoder, force || was_gpu, &out);
+        was_gpu = false;
+        if (out.size() > 5) pictures.push_back(std::move(out));
+      }
       {
         std::lock_guard<std::mutex> guard(stream.lock);
         stream.failed = !ok;
         if (!ok && force) stream.key = true;
-        if (out.size() > 5) stream.ready.push_back(std::move(out));
+        for (auto& picture : pictures) {
+          stream.ready.push_back(std::move(picture));
+        }
       }
       const ULONGLONG spent = GetTickCount64() - started;
       if (!ok) {
@@ -347,6 +372,12 @@ void Input(const std::string& action, double x, double y) {
   if (action == "key:escape") return Press(VK_ESCAPE);
   if (action == "key:windows") return Press(VK_LWIN);
 
+  if (action == "to") {
+    // The finger's place, as parts of the screen.
+    SetCursorPos(static_cast<int>(x * GetSystemMetrics(SM_CXSCREEN)),
+                 static_cast<int>(y * GetSystemMetrics(SM_CYSCREEN)));
+    return;
+  }
   if (action == "move") {
     // [x] and [y] are steps here, as parts of the screen.
     POINT at = {};

@@ -8,9 +8,9 @@ import 'package:material_ui/material_ui.dart';
 import '../client/connection_session.dart';
 import '../protocol/messages.dart';
 
-/// The computer's screen, full screen, used like a touchpad: a swipe moves the
-/// cursor, a tap clicks (two taps are a double click), a long press is a right
-/// click, two fingers scroll.
+/// The computer's screen, full screen. Touch mode works like a touch laptop (tap
+/// where you want to click, swipe to scroll). Touchpad mode moves the cursor with
+/// a swipe. In both, two taps are a double click and a long press right clicks.
 class ComputerScreenPage extends StatefulWidget {
   const ComputerScreenPage({super.key, required this.session});
 
@@ -29,6 +29,11 @@ class _ComputerScreenPageState extends State<ComputerScreenPage> {
   int? _texture;
   double _ratio = 16 / 9;
   double _dragged = 0;
+  static bool _touch = true;
+  bool _gpu = false;
+  final _screen = GlobalKey();
+  Offset? _tapped;
+  DateTime _tappedAt = DateTime(0);
   bool _keys = false;
   int _frames = 0;
   int _fps = 0;
@@ -78,7 +83,8 @@ class _ComputerScreenPageState extends State<ComputerScreenPage> {
           await Future<void>.delayed(const Duration(seconds: 1));
           continue;
         }
-        final key = data[0] == 1;
+        final key = data[0] & 1 != 0;
+        if (data.length > 5) _gpu = data[0] & 2 != 0;
         if (data.length > 5 && (key || !waitKey)) {
           waitKey = false;
           final width = data[1] << 8 | data[2];
@@ -113,10 +119,46 @@ class _ComputerScreenPageState extends State<ComputerScreenPage> {
     );
   }
 
-  /// One finger moves the cursor, two fingers scroll.
+  /// Puts the cursor under the finger. False outside the picture.
+  bool _point(Offset global) {
+    final box = _screen.currentContext?.findRenderObject() as RenderBox?;
+    if (box == null) return false;
+    final at = box.globalToLocal(global);
+    final x = at.dx / box.size.width;
+    final y = at.dy / box.size.height;
+    if (x < 0 || x > 1 || y < 0 || y > 1) return false;
+    _send('to', Offset(x, y));
+    return true;
+  }
+
+  void _tap(TapUpDetails details) {
+    if (!_touch) return _send('click');
+    final now = DateTime.now();
+    final last = _tapped;
+    // A second tap close by stays on the same spot, so Windows sees a double
+    // click.
+    final again =
+        last != null &&
+        now.difference(_tappedAt) < const Duration(milliseconds: 400) &&
+        (details.globalPosition - last).distance < 40;
+    _tappedAt = now;
+    if (!again) {
+      if (!_point(details.globalPosition)) return;
+      _tapped = details.globalPosition;
+    }
+    _send('click');
+  }
+
+  void _hold(LongPressStartDetails details) {
+    if (_touch && !_point(details.globalPosition)) return;
+    _send('right');
+  }
+
+  /// Two fingers scroll. One finger scrolls in touch mode and moves the cursor
+  /// in touchpad mode.
   void _drag(ScaleUpdateDetails details) {
     final delta = details.focalPointDelta;
-    if (details.pointerCount == 1) {
+    if (details.pointerCount == 1 && !_touch) {
       final size = MediaQuery.sizeOf(context);
       _send(
         'move',
@@ -190,8 +232,12 @@ class _ComputerScreenPageState extends State<ComputerScreenPage> {
           Positioned.fill(
             child: GestureDetector(
               behavior: HitTestBehavior.opaque,
-              onTap: () => _send('click'),
-              onLongPress: () => _send('right'),
+              onTapUp: _tap,
+              onLongPressStart: _hold,
+              // In touch mode the wheel turns where the finger is.
+              onScaleStart: (details) {
+                if (_touch) _point(details.focalPoint);
+              },
               onScaleUpdate: _drag,
               child: Center(
                 child: texture == null
@@ -206,6 +252,7 @@ class _ComputerScreenPageState extends State<ComputerScreenPage> {
                         ),
                       )
                     : AspectRatio(
+                        key: _screen,
                         aspectRatio: _ratio,
                         child: Texture(textureId: texture),
                       ),
@@ -226,8 +273,21 @@ class _ComputerScreenPageState extends State<ComputerScreenPage> {
             child: Row(
               children: [
                 Text(
-                  '$_fps fps  ',
+                  '$_fps fps ${_gpu ? 'GPU' : 'CPU'}  ',
                   style: const TextStyle(color: Colors.white70),
+                ),
+                IconButton.filledTonal(
+                  tooltip: _touch ? 'Touch' : 'Touchpad',
+                  onPressed: () {
+                    setState(() => _touch = !_touch);
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      SnackBar(
+                        duration: const Duration(seconds: 1),
+                        content: Text(_touch ? 'Touch' : 'Touchpad'),
+                      ),
+                    );
+                  },
+                  icon: Icon(_touch ? Icons.touch_app : Icons.mouse),
                 ),
                 IconButton.filledTonal(
                   onPressed: () => setState(() => _keys = !_keys),
@@ -237,7 +297,7 @@ class _ComputerScreenPageState extends State<ComputerScreenPage> {
             ),
           ),
           if (_keys)
-            Positioned(left: 0, right: 0, bottom: 0, child: _keyboard()),
+            Positioned(left: 0, right: 0, top: 56, child: _keyboard()),
         ],
       ),
     );

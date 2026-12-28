@@ -267,3 +267,6 @@
 - flawless-19q.zip: التحكم في الكمبيوتر من الموبايل (pc_control.cpp, computer_screen_page.dart). لسه ما اتجربش
 - flawless-19r.zip: شاشة الكمبيوتر على الموبايل بقت H.264 (هدف 30fps): pc_control.cpp و ComputerVideo.kt و computer_screen_page.dart. لازم تحديث النسختين مع بعض. لسه ما اتعملهاش compile ولا تجربة
 - flawless-19s.zip: منع التحكم في الاتجاهين معاً، شاشة الكمبيوتر على الموبايل full screen ووضع touchpad، التصوير في thread لوحده و TCP_NODELAY وعداد fps. لسه ما اتعملهاش compile ولا تجربة
+- flawless-19t.zip: التصوير والضغط على كارت الشاشة (gpu_screen.h: DXGI + hardware H.264 حتى 1920) مع رجوع للمعالج لو فشل، ووضع Touch/Touchpad. لسه ما اتعملهاش compile ولا تجربة
+- flawless-19u.zip: مربع الكتابة في التحكم بالكمبيوتر بقى فوق، وأيقونة الإشعارات مرسومة من سهمين اللوجو. لسه ما اتجربش
+- flawless-19v.zip: شكل جديد (theme.dart: ألوان وخط Poppins وكروت وحركة دخول و ActionTile). لسه ما اتعملهاش compile ولا تجربة
