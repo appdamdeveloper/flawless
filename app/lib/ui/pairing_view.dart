@@ -6,9 +6,12 @@ import 'theme.dart';
 import '../server/pairing.dart';
 
 class PairingView extends StatelessWidget {
-  const PairingView({super.key, required this.info});
+  const PairingView({super.key, required this.info, this.request});
 
   final PairingInfo info;
+
+  /// The number of a device that asks to connect, with its buttons.
+  final Widget? request;
 
   @override
   Widget build(BuildContext context) {
@@ -28,6 +31,7 @@ class PairingView extends StatelessWidget {
             painter: _QrPainter(info.encode()),
           ),
         ),
+        request ?? const SizedBox.shrink(),
         const SizedBox(height: 16),
         SelectableText('IP: ${info.ips.join(' , ')}'),
         SelectableText('Port: ${info.port}'),

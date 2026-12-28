@@ -32,6 +32,7 @@ object FlawlessEngine {
             engine = it
             channels = Channels(context.applicationContext, it.dartExecutor.binaryMessenger)
             video = ComputerVideo(it)
+            Device(it, context)
         }
     }
 

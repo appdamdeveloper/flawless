@@ -22,7 +22,10 @@ class Peer {
 
 /// Says "I am here" to the network, and lists the others that say it.
 class Nearby extends ChangeNotifier {
-  Nearby({required this.name, required this.pairPort});
+  Nearby({required this.name, required this.pairPort, this.listenOnly = false});
+
+  /// The phone lists the others but does not announce itself.
+  final bool listenOnly;
 
   final String name;
   final int pairPort;
@@ -80,6 +83,7 @@ class Nearby extends ChangeNotifier {
     final limit = DateTime.now().subtract(const Duration(seconds: 7));
     _peers.removeWhere((_, peer) => peer.seen.isBefore(limit));
     if (before != _peers.length) notifyListeners();
+    if (listenOnly) return;
     final data = utf8.encode(
       jsonEncode({'flawless': 1, 'id': _id, 'name': name, 'port': pairPort}),
     );

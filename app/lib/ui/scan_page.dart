@@ -10,6 +10,7 @@ import '../files/file_sink.dart';
 import 'access_button.dart';
 import 'computer_files_page.dart';
 import 'computer_screen_page.dart';
+import 'phone_radar.dart';
 import 'control_button.dart';
 import 'receive_panel.dart';
 import 'received_list.dart';
@@ -36,7 +37,12 @@ class _ScanPageState extends State<ScanPage> with WidgetsBindingObserver {
     _link.addListener(_changed);
   }
 
-  void _changed() => setState(() {});
+  /// The camera is open instead of the radar.
+  bool _scanning = false;
+
+  void _changed() => setState(() {
+    if (_link.session != null) _scanning = false;
+  });
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
@@ -71,6 +77,7 @@ class _ScanPageState extends State<ScanPage> with WidgetsBindingObserver {
             key: ValueKey((
               linked ? LinkState.connected : state,
               _link.message,
+              _scanning,
             )),
             child: _body(),
           ),
@@ -88,6 +95,27 @@ class _ScanPageState extends State<ScanPage> with WidgetsBindingObserver {
         FilledButton(onPressed: _link.disconnect, child: const Text('Scan again')),
       ]);
     }
+    final waiting = ListenableBuilder(
+      listenable: _link.queue,
+      builder: (context, _) => _link.queue.waiting == 0
+          ? const SizedBox.shrink()
+          : Column(
+              children: [
+                Text('Files ready to send: ${_link.queue.waiting}'),
+                TextButton(
+                  onPressed: _link.queue.cancel,
+                  child: const Text('Cancel'),
+                ),
+              ],
+            ),
+    );
+    if (!_scanning) {
+      return PhoneRadar(
+        onScan: () => setState(() => _scanning = true),
+        onPaired: (info) => _link.connect(info.encode()),
+        footer: waiting,
+      );
+    }
     final scanner = MobileScanner(
       onDetect: _onDetect,
       errorBuilder: (context, error) => const Center(
@@ -100,33 +128,26 @@ class _ScanPageState extends State<ScanPage> with WidgetsBindingObserver {
         ),
       ),
     );
-    return ScanShell(
-      child: Column(
-        children: [
-          ScanFrame(child: scanner),
-          const SizedBox(height: 28),
-          const Text(
-            'Point the camera at the code on your computer',
-            textAlign: TextAlign.center,
-          ),
-          ListenableBuilder(
-            listenable: _link.queue,
-            builder: (context, _) => _link.queue.waiting == 0
-                ? const SizedBox.shrink()
-                : Padding(
-                    padding: const EdgeInsets.only(top: 24),
-                    child: Column(
-                      children: [
-                        Text('Files ready to send: ${_link.queue.waiting}'),
-                        TextButton(
-                          onPressed: _link.queue.cancel,
-                          child: const Text('Cancel'),
-                        ),
-                      ],
-                    ),
-                  ),
-          ),
-        ],
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) setState(() => _scanning = false);
+      },
+      child: ScanShell(
+        child: Column(
+          children: [
+            ScanFrame(child: scanner),
+            const SizedBox(height: 28),
+            const Text(
+              'Point the camera at the code on your computer',
+              textAlign: TextAlign.center,
+            ),
+            TextButton(
+              onPressed: () => setState(() => _scanning = false),
+              child: const Text('Back'),
+            ),
+          ],
+        ),
       ),
     );
   }

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:desktop_drop/desktop_drop.dart';
@@ -170,8 +171,64 @@ class _ServerPageState extends State<ServerPage> {
     await nearby.start();
   }
 
+  /// The request shown under the QR code.
+  ({String name, String number, Completer<bool> answer})? _request;
+  bool _typed = false;
+
+  void _reply(bool allow) {
+    final request = _request;
+    if (request == null) return;
+    setState(() => _request = null);
+    request.answer.complete(allow);
+  }
+
+  Widget? _requestView() {
+    final request = _request;
+    if (request == null) return null;
+    return Column(
+      children: [
+        const SizedBox(height: 16),
+        Text('${request.name} wants to connect'),
+        Text(request.number, style: Theme.of(context).textTheme.displayMedium),
+        Text(_typed ? 'Allow this device?' : 'Type this number on it.'),
+        const SizedBox(height: 8),
+        Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          spacing: 12,
+          children: [
+            TextButton(
+              onPressed: () => _reply(false),
+              child: const Text('Reject'),
+            ),
+            FilledButton(
+              onPressed: _typed ? () => _reply(true) : null,
+              child: const Text('Allow'),
+            ),
+          ],
+        ),
+      ],
+    );
+  }
+
   Future<bool> _allow(String name, String number, Future<bool> typed) async {
     if (!mounted) return false;
+    // With no QR code on the screen, a dialog asks.
+    if (_clients.isEmpty && !_browsing) {
+      final answer = Completer<bool>();
+      setState(() {
+        _request = (name: name, number: number, answer: answer);
+        _typed = false;
+      });
+      typed.then((ok) {
+        if (!mounted || _request?.answer != answer) return;
+        if (ok) {
+          setState(() => _typed = true);
+        } else {
+          _reply(false);
+        }
+      });
+      return answer.future;
+    }
     final allowed = await showDialog<bool>(
       context: context,
       barrierDismissible: false,
@@ -278,6 +335,7 @@ class _ServerPageState extends State<ServerPage> {
             : _ips.isEmpty
             ? const Text('No network. Connect to the hotspot, then press refresh.')
             : PairingView(
+                request: _requestView(),
                 info: PairingInfo(
                   ips: _ips,
                   port: port,
