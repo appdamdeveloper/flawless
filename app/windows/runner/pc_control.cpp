@@ -1,3 +1,6 @@
+// Must come before any header that brings in d3d10.h.
+#include <d3d10_1.h>
+
 #include <deque>
 #include <memory>
 #include <mutex>
