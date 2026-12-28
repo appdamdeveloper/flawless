@@ -47,5 +47,12 @@ set_source_files_properties("pc_control.cpp" PROPERTIES COMPILE_OPTIONS "/WX-")
 set_source_files_properties("video_view.cpp" PROPERTIES COMPILE_OPTIONS "/WX-")
 target_include_directories(${BINARY_NAME} PRIVATE "${CMAKE_SOURCE_DIR}")
 
+# C++/WinRT needs exceptions, which the standard settings turn off.
+add_library(flawless_radio STATIC "radio.cpp")
+target_compile_features(flawless_radio PRIVATE cxx_std_17)
+target_compile_options(flawless_radio PRIVATE /EHsc /W3)
+target_compile_definitions(flawless_radio PRIVATE "NOMINMAX" "UNICODE" "_UNICODE")
+target_link_libraries(${BINARY_NAME} PRIVATE flawless_radio "windowsapp.lib")
+
 # Run the Flutter tool portions of the build. This must not be removed.
 add_dependencies(${BINARY_NAME} flutter_assemble)

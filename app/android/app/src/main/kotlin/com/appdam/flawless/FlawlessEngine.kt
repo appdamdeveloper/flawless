@@ -16,6 +16,7 @@ object FlawlessEngine {
     private var engine: FlutterEngine? = null
     private var channels: Channels? = null
     private var video: ComputerVideo? = null
+    private var radio: Radio? = null
     private val main = Handler(Looper.getMainLooper())
 
     /** Null while the app has no screen. */
@@ -33,6 +34,7 @@ object FlawlessEngine {
             channels = Channels(context.applicationContext, it.dartExecutor.binaryMessenger)
             video = ComputerVideo(it)
             Device(it, context)
+            radio = Radio(it, context.applicationContext)
         }
     }
 
@@ -50,6 +52,8 @@ object FlawlessEngine {
         channels = null
         video?.close()
         video = null
+        radio?.close()
+        radio = null
         engine = null
         ShareInbox.clear()
         old.destroy()

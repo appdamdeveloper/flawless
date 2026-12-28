@@ -272,3 +272,5 @@
 - flawless-19v.zip: شكل جديد (theme.dart: ألوان وخط Poppins وكروت وحركة دخول و ActionTile). لسه ما اتعملهاش compile ولا تجربة
 - flawless-19x.zip: أزرار التحكم عمود صغير، hold and drag، مربع النص تحت كارت الاتصال وأيقونة copy صغيرة، سجل Sent/Received بالوقت والتاريخ. 19w اتبنت وكارت الشاشة شغال 20fps؛ 19x لسه ما اتجربتش
 - flawless-19y.zip: صفحة رادار في الأندرويد (phone_radar.dart و Device.kt) وربط بالرقم المتغير اللي بيظهر تحت الـ QR على الكمبيوتر. لسه ما اتعملهاش compile ولا تجربة
+- flawless-19z.zip: الموبايل بيسأل كل عنوان في الشبكة واللاب بيرد مباشرة (nearby.dart)، لأن الـ broadcast مكانش بيوصل. لسه ما اتجربش
+- flawless-20a.zip: اكتشاف بالبلوتوث (BLE) واتصال Wi-Fi Direct من غير شبكة (radio.cpp و Radio.kt). 19z المستخدم قال إنها شغالة عادي؛ 20a لسه ما اتعملهاش compile ولا تجربة

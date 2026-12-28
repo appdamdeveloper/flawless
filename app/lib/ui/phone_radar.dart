@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math';
 
 import 'package:flutter/services.dart';
@@ -10,6 +11,10 @@ import 'pair_dialogs.dart';
 import 'theme.dart';
 
 const _device = MethodChannel('flawless/device');
+const _radio = MethodChannel('flawless/radio');
+
+/// Android is asked to turn things on by itself only once.
+final _asked = <String>{};
 
 /// The first page of the phone: this phone in the middle of moving waves, and
 /// the computers that have Flawless open around it.
@@ -39,9 +44,56 @@ class _PhoneRadarState extends State<PhoneRadar>
   String _name = 'My phone';
   bool _pairing = false;
 
+  /// What keeps Bluetooth from working, and the computers it found.
+  String? _missing;
+  List<Peer> _close = [];
+  Timer? _timer;
+
+  List<Peer> get _peers {
+    final lan = _nearby.peers;
+    return [
+      ...lan,
+      // The same computer is listed once: the network way is simpler.
+      for (final peer in _close)
+        if (!lan.any((other) => other.name.startsWith(peer.name))) peer,
+    ];
+  }
+
+  Future<void> _poll() async {
+    try {
+      final state = await _radio.invokeMapMethod<String, Object?>('state');
+      if (!mounted || state == null) return;
+      final missing = state['missing'] as String?;
+      setState(() {
+        _missing = missing;
+        _close = [
+          for (final peer in (state['peers'] as List).cast<Map<Object?, Object?>>())
+            Peer(
+              peer['seed'] as String,
+              peer['name'] as String,
+              '',
+              peer['port'] as int,
+            ),
+        ];
+      });
+      if (missing != null && _asked.add(missing)) await _ask();
+    } on MissingPluginException {
+      _timer?.cancel();
+    } on PlatformException {
+      // Tries again with the next tick.
+    }
+  }
+
+  Future<void> _ask() =>
+      _radio.invokeMethod<void>('ask').catchError((Object _) {});
+
   @override
   void initState() {
     super.initState();
+    // Back on this page: the computer's own network is not needed now.
+    _radio.invokeMethod<void>('leave').catchError((Object _) {});
+    _poll();
+    _timer = Timer.periodic(const Duration(seconds: 2), (_) => _poll());
     _start();
   }
 
@@ -71,6 +123,8 @@ class _PhoneRadarState extends State<PhoneRadar>
   @override
   void dispose() {
     _nearby.stop();
+    _timer?.cancel();
+    _radio.invokeMethod<void>('stop').catchError((Object _) {});
     _device.invokeMethod<void>('quiet').catchError((Object _) {});
     _wave.dispose();
     super.dispose();
@@ -81,8 +135,25 @@ class _PhoneRadarState extends State<PhoneRadar>
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text)));
   }
 
-  Future<void> _picked(Peer peer) async {
+  Future<void> _picked(Peer found) async {
     HapticFeedback.selectionClick();
+    var peer = found;
+    if (peer.address.isEmpty) {
+      if (_pairing) return;
+      if (_missing == 'wifi') return _ask();
+      _pairing = true;
+      _say('Connecting to ${peer.name}… Accept the message from Android.');
+      String? host;
+      try {
+        host = await _radio.invokeMethod<String>('join', {'seed': peer.id});
+      } on PlatformException {
+        // Said below.
+      }
+      _pairing = false;
+      if (!mounted) return;
+      if (host == null) return _say('Could not connect to ${peer.name}.');
+      peer = Peer(peer.id, peer.name, host, peer.pairPort);
+    }
     final code = await showGeneralDialog<bool>(
       context: context,
       barrierDismissible: true,
@@ -185,7 +256,7 @@ class _PhoneRadarState extends State<PhoneRadar>
               listenable: _nearby,
               builder: (context, _) => LayoutBuilder(
                 builder: (context, box) {
-                  final peers = _nearby.peers;
+                  final peers = _peers;
                   final center = Offset(box.maxWidth / 2, box.maxHeight / 2);
                   final radius = max(100.0, min(center.dx, center.dy) - 60);
                   return Stack(
@@ -235,11 +306,21 @@ class _PhoneRadarState extends State<PhoneRadar>
           ListenableBuilder(
             listenable: _nearby,
             builder: (context, _) => Text(
-              _nearby.peers.isEmpty
+              _peers.isEmpty
                   ? 'Looking for computers…'
                   : 'Tap a computer to connect.',
             ),
           ),
+          if (_missing != null)
+            TextButton.icon(
+              onPressed: _ask,
+              icon: const Icon(Icons.bluetooth),
+              label: Text(switch (_missing) {
+                'bluetooth' => 'Turn on Bluetooth',
+                'wifi' => 'Turn on Wi-Fi',
+                _ => 'Allow finding nearby computers',
+              }),
+            ),
           const SizedBox(height: 12),
           OutlinedButton.icon(
             onPressed: widget.onScan,

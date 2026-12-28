@@ -6,9 +6,11 @@
 #include <mutex>
 #include <thread>
 #include "pc_control.h"
+#include "radio.h"
 
 #include <flutter/standard_method_codec.h>
 #include <windows.h>
+#include <shellapi.h>
 #include <codecapi.h>
 #include <mfapi.h>
 #include <mferror.h>
@@ -419,6 +421,37 @@ CreatePcChannel(flutter::BinaryMessenger* messenger) {
       [](const flutter::MethodCall<flutter::EncodableValue>& call,
          std::unique_ptr<flutter::MethodResult<flutter::EncodableValue>>
              result) {
+        const std::string& method = call.method_name();
+        if (method == "nearbyStart") {
+          const auto* values =
+              std::get_if<flutter::EncodableMap>(call.arguments());
+          if (values) {
+            const auto name = values->find(flutter::EncodableValue("name"));
+            const auto port = values->find(flutter::EncodableValue("port"));
+            if (name != values->end() && port != values->end()) {
+              const auto* text = std::get_if<std::string>(&name->second);
+              const auto* number = std::get_if<int32_t>(&port->second);
+              if (text && number) RadioStart(text->c_str(), *number);
+            }
+          }
+          result->Success();
+          return;
+        }
+        if (method == "nearbyStatus") {
+          result->Success(flutter::EncodableValue(RadioStatus()));
+          return;
+        }
+        if (method == "nearbyStop") {
+          RadioStop();
+          result->Success();
+          return;
+        }
+        if (method == "radioSettings") {
+          ShellExecuteW(nullptr, L"open", L"ms-settings:bluetooth", nullptr,
+                        nullptr, SW_SHOWNORMAL);
+          result->Success();
+          return;
+        }
         if (call.method_name() == "video" || call.method_name() == "key") {
           result->Success(
               flutter::EncodableValue(Video(call.method_name() == "key")));

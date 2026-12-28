@@ -156,6 +156,69 @@ class _ServerPageState extends State<ServerPage> {
     }
   }
 
+  static const _radioChannel = MethodChannel('flawless/pc');
+  Timer? _radioTimer;
+  int _pairPort = 0;
+  int _radio = 3;
+  bool _visible = true;
+
+  /// Keeps this computer visible to phones that share no network with it.
+  Future<void> _watchRadio() async {
+    if (!_visible) return;
+    try {
+      await _radioChannel.invokeMethod<void>('nearbyStart', {
+        'name': Platform.localHostname,
+        'port': _pairPort,
+      });
+      final status = await _radioChannel.invokeMethod<int>('nearbyStatus');
+      if (mounted && status != null) setState(() => _radio = status);
+      // The new network has its own address, which the QR code needs.
+      await _refresh();
+    } on PlatformException {
+      // Tries again with the next tick.
+    } on MissingPluginException {
+      // Not on Windows.
+    }
+  }
+
+  void _setVisible(bool visible) {
+    setState(() => _visible = visible);
+    if (visible) {
+      _watchRadio();
+    } else {
+      _radioChannel.invokeMethod<void>('nearbyStop').catchError((Object _) {});
+    }
+  }
+
+  Widget _radioCard() {
+    final problem = !_visible || _radio == 3
+        ? null
+        : _radio & 1 == 0
+        ? 'Turn on Bluetooth.'
+        : 'Turn on Wi-Fi.';
+    return Panel(
+      child: Column(
+        children: [
+          SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            title: const Text('Visible to phones nearby'),
+            subtitle: const Text('Works without a shared network.'),
+            value: _visible,
+            onChanged: _setVisible,
+          ),
+          if (problem != null) ...[
+            Text(problem),
+            TextButton(
+              onPressed: () =>
+                  _radioChannel.invokeMethod<void>('radioSettings'),
+              child: const Text('Open settings'),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
   /// Lets other computers find this one and ask to pair.
   Future<void> _startNearby(int port) async {
     final pairing = _pairing = PairHost(
@@ -168,6 +231,12 @@ class _ServerPageState extends State<ServerPage> {
     if (!mounted) return pairing.stop();
     final nearby = Nearby(name: Platform.localHostname, pairPort: pairPort);
     setState(() => _nearby = nearby);
+    _pairPort = pairPort;
+    _watchRadio();
+    _radioTimer = Timer.periodic(
+      const Duration(seconds: 4),
+      (_) => _watchRadio(),
+    );
     await nearby.start();
   }
 
@@ -282,6 +351,8 @@ class _ServerPageState extends State<ServerPage> {
     _server.stop();
     _pairing?.stop();
     _nearby?.stop();
+    _radioTimer?.cancel();
+    _radioChannel.invokeMethod<void>('nearbyStop').catchError((Object _) {});
     _player.close();
     super.dispose();
   }
@@ -344,6 +415,7 @@ class _ServerPageState extends State<ServerPage> {
                 ),
               ),
       ),
+    if (_clients.isEmpty) _radioCard(),
     Panel(
       child: SendToPhone(
         enabled: _clients.isNotEmpty,
