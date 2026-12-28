@@ -3,7 +3,10 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 
 class ReceivedFile {
-  ReceivedFile(this.name, this.path, this.time);
+  ReceivedFile(this.name, this.path, this.time, {this.sent = false});
+
+  /// True for a file that went to the other device.
+  final bool sent;
 
   final String name;
 
@@ -12,7 +15,7 @@ class ReceivedFile {
   final DateTime time;
 }
 
-/// Every file that arrived, newest first, kept between runs.
+/// Every file that arrived or was sent, newest first, kept between runs.
 class Received extends ChangeNotifier {
   Received._();
 
@@ -40,6 +43,7 @@ class Received extends ChangeNotifier {
                 name,
                 entry['path'] as String?,
                 DateTime.fromMillisecondsSinceEpoch(time),
+                sent: entry['sent'] == true,
               ),
             );
           }
@@ -52,8 +56,8 @@ class Received extends ChangeNotifier {
     notifyListeners();
   }
 
-  void add(String name, [String? path]) {
-    files.insert(0, ReceivedFile(name, path, DateTime.now()));
+  void add(String name, [String? path, bool sent = false]) {
+    files.insert(0, ReceivedFile(name, path, DateTime.now(), sent: sent));
     if (files.length > _most) files.removeLast();
     _save();
   }
@@ -74,6 +78,7 @@ class Received extends ChangeNotifier {
                 'name': file.name,
                 'path': file.path,
                 'time': file.time.millisecondsSinceEpoch,
+                'sent': file.sent,
               },
           ]),
         )

@@ -1,5 +1,6 @@
 import 'dart:math';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -83,12 +84,22 @@ class _TextBoxState extends State<TextBox> {
             ),
           ),
         ),
-        const SizedBox(height: 8),
-        FilledButton.icon(
-          onPressed: _copy,
-          icon: const Icon(Icons.copy),
-          label: const Text('Copy'),
-        ),
+        if (defaultTargetPlatform == TargetPlatform.android)
+          IconButton(
+            tooltip: 'Copy',
+            onPressed: _copy,
+            iconSize: 18,
+            visualDensity: VisualDensity.compact,
+            icon: const Icon(Icons.copy_outlined),
+          )
+        else ...[
+          const SizedBox(height: 8),
+          FilledButton.icon(
+            onPressed: _copy,
+            icon: const Icon(Icons.copy),
+            label: const Text('Copy'),
+          ),
+        ],
       ],
     );
   }

@@ -103,6 +103,7 @@ class _ServerPageState extends State<ServerPage> {
         }
       },
       onOutgoing: (progress) {
+        if (progress.done) Received.history.add(progress.name, null, true);
         if (mounted) setState(() => _sent = progress);
       },
       onFrame: _player.add,
@@ -320,6 +321,7 @@ class _ServerPageState extends State<ServerPage> {
     ),
     ReceivedList(
       onOpen: (file) {
+        if (file.sent) return;
         final folder = _server.receiveFolder.path;
         showInFolder(file.path ?? '$folder/${file.name}', folder);
       },

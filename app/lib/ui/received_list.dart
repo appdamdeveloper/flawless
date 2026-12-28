@@ -3,7 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../files/received.dart';
 import 'theme.dart';
 
-/// The history of the files that arrived.
+/// The history of the files that arrived or were sent.
 class ReceivedList extends StatelessWidget {
   const ReceivedList({super.key, required this.onOpen});
 
@@ -24,7 +24,7 @@ class ReceivedList extends StatelessWidget {
               children: [
                 Expanded(
                   child: Text(
-                    'Received files',
+                    'Sent and received',
                     style: Theme.of(context).textTheme.titleMedium,
                   ),
                 ),
@@ -36,7 +36,7 @@ class ReceivedList extends StatelessWidget {
               ],
             ),
             if (history.files.isEmpty)
-              const Text('Nothing received yet.')
+              const Text('Nothing yet.')
             else
               SizedBox(
                 height: 240,
@@ -47,17 +47,21 @@ class ReceivedList extends StatelessWidget {
                     final t = file.time;
                     return ListTile(
                       dense: true,
-                      leading: const Icon(Icons.insert_drive_file),
+                      leading: Icon(
+                        file.sent ? Icons.north_east : Icons.south_west,
+                        color: file.sent ? Colors.lightBlueAccent : Colors.green,
+                      ),
                       title: Text(
                         file.name,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                       ),
                       subtitle: Text(
+                        '${file.sent ? 'Sent' : 'Received'}  •  '
                         '${t.year}-${_two(t.month)}-${_two(t.day)}  '
                         '${_two(t.hour)}:${_two(t.minute)}',
                       ),
-                      onTap: () => onOpen(file),
+                      onTap: file.sent ? null : () => onOpen(file),
                     );
                   },
                 ),

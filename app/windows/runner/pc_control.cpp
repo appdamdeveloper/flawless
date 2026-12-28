@@ -379,8 +379,11 @@ void Input(const std::string& action, double x, double y) {
     // The finger's place, as parts of the screen.
     SetCursorPos(static_cast<int>(x * GetSystemMetrics(SM_CXSCREEN)),
                  static_cast<int>(y * GetSystemMetrics(SM_CYSCREEN)));
+    Mouse(MOUSEEVENTF_MOVE);  // So that a drag notices the new place.
     return;
   }
+  if (action == "down") return Mouse(MOUSEEVENTF_LEFTDOWN);
+  if (action == "up") return Mouse(MOUSEEVENTF_LEFTUP);
   if (action == "move") {
     // [x] and [y] are steps here, as parts of the screen.
     POINT at = {};
@@ -388,6 +391,7 @@ void Input(const std::string& action, double x, double y) {
     SetCursorPos(
         at.x + static_cast<int>(x * GetSystemMetrics(SM_CXSCREEN)),
         at.y + static_cast<int>(y * GetSystemMetrics(SM_CYSCREEN)));
+    Mouse(MOUSEEVENTF_MOVE);
     return;
   }
   if (action == "click") {

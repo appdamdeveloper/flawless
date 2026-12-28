@@ -10,7 +10,8 @@ import '../protocol/messages.dart';
 
 /// The computer's screen, full screen. Touch mode works like a touch laptop (tap
 /// where you want to click, swipe to scroll). Touchpad mode moves the cursor with
-/// a swipe. In both, two taps are a double click and a long press right clicks.
+/// a swipe. In both, two taps are a double click a long press right
+/// clicks, and a long press followed by a move drags.
 class ComputerScreenPage extends StatefulWidget {
   const ComputerScreenPage({super.key, required this.session});
 
@@ -33,6 +34,9 @@ class _ComputerScreenPageState extends State<ComputerScreenPage> {
   bool _gpu = false;
   final _screen = GlobalKey();
   Offset? _tapped;
+  Offset? _held; // Where a long press started.
+  Offset _last = Offset.zero;
+  bool _dragging = false; // The left button is down.
   DateTime _tappedAt = DateTime(0);
   bool _keys = false;
   int _frames = 0;
@@ -151,7 +155,44 @@ class _ComputerScreenPageState extends State<ComputerScreenPage> {
 
   void _hold(LongPressStartDetails details) {
     if (_touch && !_point(details.globalPosition)) return;
-    _send('right');
+    _held = _last = details.globalPosition;
+    HapticFeedback.mediumImpact();
+  }
+
+  /// Moving after a long press holds the left button down.
+  void _holdMove(LongPressMoveUpdateDetails details) {
+    final held = _held;
+    if (held == null) return;
+    final at = details.globalPosition;
+    if (!_dragging) {
+      if ((at - held).distance < 12) return;
+      _send('down');
+      _dragging = true;
+    }
+    if (_touch) {
+      _point(at);
+    } else {
+      final size = MediaQuery.sizeOf(context);
+      final delta = at - _last;
+      _send(
+        'move',
+        Offset(delta.dx / size.width, delta.dy / size.height) * 1.5,
+      );
+    }
+    _last = at;
+  }
+
+  void _holdEnd(LongPressEndDetails details) {
+    if (_held == null) return;
+    // A long press that did not move is a right click.
+    if (!_dragging) _send('right');
+    _release();
+  }
+
+  void _release() {
+    if (_dragging) _send('up');
+    _dragging = false;
+    _held = null;
   }
 
   /// Two fingers scroll. One finger scrolls in touch mode and moves the cursor
@@ -181,6 +222,7 @@ class _ComputerScreenPageState extends State<ComputerScreenPage> {
 
   @override
   void dispose() {
+    _release();
     ComputerScreenPage.open = false;
     _counter?.cancel();
     SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
@@ -234,6 +276,9 @@ class _ComputerScreenPageState extends State<ComputerScreenPage> {
               behavior: HitTestBehavior.opaque,
               onTapUp: _tap,
               onLongPressStart: _hold,
+              onLongPressMoveUpdate: _holdMove,
+              onLongPressEnd: _holdEnd,
+              onLongPressCancel: _release,
               // In touch mode the wheel turns where the finger is.
               onScaleStart: (details) {
                 if (_touch) _point(details.focalPoint);
@@ -270,15 +315,20 @@ class _ComputerScreenPageState extends State<ComputerScreenPage> {
           Positioned(
             top: 4,
             right: 4,
-            child: Row(
+            child: Column(
               children: [
-                Text(
-                  '$_fps fps ${_gpu ? 'GPU' : 'CPU'}  ',
-                  style: const TextStyle(color: Colors.white70),
+                IconButton.filledTonal(
+                  iconSize: 18,
+                  visualDensity: VisualDensity.compact,
+                  onPressed: () => setState(() => _keys = !_keys),
+                  icon: const Icon(Icons.keyboard),
                 ),
                 IconButton.filledTonal(
+                  iconSize: 18,
+                  visualDensity: VisualDensity.compact,
                   tooltip: _touch ? 'Touch' : 'Touchpad',
                   onPressed: () {
+                    _release();
                     setState(() => _touch = !_touch);
                     ScaffoldMessenger.of(context).showSnackBar(
                       SnackBar(
@@ -289,15 +339,16 @@ class _ComputerScreenPageState extends State<ComputerScreenPage> {
                   },
                   icon: Icon(_touch ? Icons.touch_app : Icons.mouse),
                 ),
-                IconButton.filledTonal(
-                  onPressed: () => setState(() => _keys = !_keys),
-                  icon: const Icon(Icons.keyboard),
+                Text(
+                  '$_fps fps\n${_gpu ? 'GPU' : 'CPU'}',
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(color: Colors.white54, fontSize: 10),
                 ),
               ],
             ),
           ),
           if (_keys)
-            Positioned(left: 0, right: 0, top: 56, child: _keyboard()),
+            Positioned(left: 0, right: 56, top: 56, child: _keyboard()),
         ],
       ),
     );

@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
 import '../files/file_source.dart';
+import '../files/received.dart';
 import '../files/transfer_progress.dart';
 import 'connection_session.dart';
 import 'file_sender.dart';
@@ -114,8 +115,10 @@ class SendQueue extends ChangeNotifier {
       currentIp: () => session.connection?.ip ?? session.lastIp,
     );
     var ok = false;
+    var name = '';
     await sender.send(file, (next) {
       ok = next.done;
+      name = next.name;
       if (round != _round) return;
       progress = next;
       if (next.done) sent++;
@@ -129,6 +132,7 @@ class SendQueue extends ChangeNotifier {
       notifyListeners();
     });
     _sender = null;
+    if (ok) Received.history.add(name, null, true);
     return ok;
   }
 

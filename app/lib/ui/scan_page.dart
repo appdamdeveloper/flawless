@@ -201,6 +201,13 @@ class _ScanPageState extends State<ScanPage> with WidgetsBindingObserver {
               ),
             ),
             gap,
+            Panel(
+              child: SizedBox(
+                height: 180,
+                child: TextBox(shared: session.text),
+              ),
+            ),
+            gap,
             ReceivePanel(session: session),
             SendPanel(queue: _link.queue),
             gap,
@@ -243,13 +250,6 @@ class _ScanPageState extends State<ScanPage> with WidgetsBindingObserver {
                   const AccessButton(),
                   const ControlButton(),
                 ],
-              ),
-            ),
-            gap,
-            Panel(
-              child: SizedBox(
-                height: 180,
-                child: TextBox(shared: session.text),
               ),
             ),
             gap,
