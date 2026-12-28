@@ -8,12 +8,12 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - run: |
-          for z in flawless-1*.zip; do
+          for z in flawless-[0-9]*.zip; do
             unzip -o "$z"
             rm "$z"
           done
           git config user.name github-actions
           git config user.email github-actions@github.com
           git add -A
-          git commit -m "Apply 12b and 12c"
+          git commit -m "Apply update"
           git push
