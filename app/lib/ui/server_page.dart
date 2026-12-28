@@ -395,7 +395,13 @@ class _ServerPageState extends State<ServerPage> {
                 child: _screen == null
                     ? PhonePanel(
                         connected: _clients.isNotEmpty,
-                        onAsk: _server.requestScreen,
+                        onAsk: () {
+                          if (_server.screen.watched) {
+                            _say('The phone is controlling this computer now.');
+                          } else {
+                            _server.requestScreen();
+                          }
+                        },
                       )
                     : ScreenView(
                         player: _player,

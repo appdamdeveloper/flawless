@@ -1,3 +1,6 @@
+#include <deque>
+#include <mutex>
+#include <thread>
 #include "pc_control.h"
 
 #include <flutter/standard_method_codec.h>
@@ -41,10 +44,9 @@ bool Grab(int w, int h, std::vector<uint8_t>* pixels) {
   BOOL ok = FALSE;
   if (bitmap) {
     HGDIOBJ old = SelectObject(memory, bitmap);
-    SetStretchBltMode(memory, HALFTONE);
-    SetBrushOrgEx(memory, 0, 0, nullptr);
+    SetStretchBltMode(memory, COLORONCOLOR);
     ok = StretchBlt(memory, 0, 0, w, h, screen, 0, 0, width, height,
-                    SRCCOPY | CAPTUREBLT);
+                    SRCCOPY);
     CURSORINFO cursor = {sizeof(CURSORINFO)};
     if (ok && GetCursorInfo(&cursor) && (cursor.flags & CURSOR_SHOWING)) {
       DrawIcon(memory, MulDiv(cursor.ptScreenPos.x, w, width),
@@ -201,24 +203,105 @@ struct Encoder {
   }
 };
 
-// Key flag, width and height (2 bytes each), then H.264. Empty when the
-// screen cannot be read; only the 5 bytes when the encoder has nothing yet.
-std::vector<uint8_t> Video(bool force) {
-  static Encoder* encoder = new Encoder();  // Lives as long as the app.
+// Shared with the capture thread, which keeps the window thread free.
+struct Stream {
+  std::mutex lock;
+  std::deque<std::vector<uint8_t>> ready;
+  ULONGLONG asked = 0;
+  bool running = false;
+  bool key = false;
+  bool failed = false;
+};
+
+Stream& Shared() {
+  static Stream* stream = new Stream();  // Lives as long as the app.
+  return *stream;
+}
+
+// Key flag, width and height (2 bytes each), then H.264. False when the screen
+// cannot be read.
+bool Picture(Encoder* encoder, bool force, std::vector<uint8_t>* out) {
   const int width = GetSystemMetrics(SM_CXSCREEN);
   const int height = GetSystemMetrics(SM_CYSCREEN);
-  if (width <= 0 || height <= 0) return {};
+  if (width <= 0 || height <= 0) return false;
   const int w = (width > kMaxWidth ? kMaxWidth : width) & ~1;
   const int h = MulDiv(height, w, width) & ~1;
   std::vector<uint8_t> pixels;
-  if (!Grab(w, h, &pixels) || !encoder->Start(w, h)) return {};
-  std::vector<uint8_t> out = {0, static_cast<uint8_t>(w >> 8),
-                              static_cast<uint8_t>(w & 255),
-                              static_cast<uint8_t>(h >> 8),
-                              static_cast<uint8_t>(h & 255)};
+  if (!Grab(w, h, &pixels) || !encoder->Start(w, h)) return false;
+  *out = {0, static_cast<uint8_t>(w >> 8), static_cast<uint8_t>(w & 255),
+          static_cast<uint8_t>(h >> 8), static_cast<uint8_t>(h & 255)};
   bool key = false;
-  encoder->Encode(pixels, force, &key, &out);
-  out[0] = key ? 1 : 0;
+  encoder->Encode(pixels, force, &key, out);
+  (*out)[0] = key ? 1 : 0;
+  return true;
+}
+
+// Runs while the phone asks. No picture is dropped: it waits instead.
+void Capture() {
+  Stream& stream = Shared();
+  CoInitializeEx(nullptr, COINIT_MULTITHREADED);
+  {
+    Encoder encoder;
+    while (true) {
+      const ULONGLONG started = GetTickCount64();
+      bool force = false;
+      bool full = false;
+      {
+        std::lock_guard<std::mutex> guard(stream.lock);
+        if (started - stream.asked > 2000) {
+          stream.running = false;
+          break;
+        }
+        full = stream.ready.size() >= 2;
+        if (!full) {
+          force = stream.key;
+          stream.key = false;
+        }
+      }
+      if (full) {
+        Sleep(4);
+        continue;
+      }
+      std::vector<uint8_t> out;
+      const bool ok = Picture(&encoder, force, &out);
+      {
+        std::lock_guard<std::mutex> guard(stream.lock);
+        stream.failed = !ok;
+        if (!ok && force) stream.key = true;
+        if (out.size() > 5) stream.ready.push_back(std::move(out));
+      }
+      const ULONGLONG spent = GetTickCount64() - started;
+      if (!ok) {
+        Sleep(500);
+      } else if (spent < 1000 / kFps) {
+        Sleep(static_cast<DWORD>(1000 / kFps - spent));
+      }
+    }
+  }
+  CoUninitialize();
+}
+
+// The oldest ready picture; 5 zero bytes when none is ready yet, and empty
+// when the screen cannot be read.
+std::vector<uint8_t> Video(bool force) {
+  Stream& stream = Shared();
+  std::lock_guard<std::mutex> guard(stream.lock);
+  stream.asked = GetTickCount64();
+  if (force) {
+    stream.ready.clear();
+    stream.key = true;
+  }
+  if (!stream.running) {
+    stream.running = true;
+    stream.key = true;
+    stream.failed = false;
+    stream.ready.clear();
+    std::thread(Capture).detach();
+  }
+  if (stream.failed) return {};
+  if (stream.ready.empty()) return std::vector<uint8_t>(5, 0);
+  std::vector<uint8_t> out = std::move(stream.ready.front());
+  stream.ready.pop_front();
   return out;
 }
 
@@ -257,7 +340,6 @@ void Type(const std::string& text) {
   }
 }
 
-// [x] and [y] are parts of the screen, from 0 to 1.
 void Input(const std::string& action, double x, double y) {
   if (action.rfind("text:", 0) == 0) return Type(action.substr(5));
   if (action == "key:enter") return Press(VK_RETURN);
@@ -265,8 +347,15 @@ void Input(const std::string& action, double x, double y) {
   if (action == "key:escape") return Press(VK_ESCAPE);
   if (action == "key:windows") return Press(VK_LWIN);
 
-  SetCursorPos(static_cast<int>(x * (GetSystemMetrics(SM_CXSCREEN) - 1)),
-               static_cast<int>(y * (GetSystemMetrics(SM_CYSCREEN) - 1)));
+  if (action == "move") {
+    // [x] and [y] are steps here, as parts of the screen.
+    POINT at = {};
+    GetCursorPos(&at);
+    SetCursorPos(
+        at.x + static_cast<int>(x * GetSystemMetrics(SM_CXSCREEN)),
+        at.y + static_cast<int>(y * GetSystemMetrics(SM_CYSCREEN)));
+    return;
+  }
   if (action == "click") {
     Mouse(MOUSEEVENTF_LEFTDOWN);
     Mouse(MOUSEEVENTF_LEFTUP);

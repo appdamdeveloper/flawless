@@ -1,8 +1,11 @@
+import 'dart:io';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
 
 import '../client/app_link.dart';
 import '../client/connection_session.dart';
+import '../client/screen_share.dart';
 import '../files/file_sink.dart';
 import 'access_button.dart';
 import 'computer_files_page.dart';
@@ -213,18 +216,30 @@ class _ScanPageState extends State<ScanPage> with WidgetsBindingObserver {
               label: const Text('Computer files'),
             ),
             gap,
+            if (Platform.isAndroid) ...[
             FilledButton.tonalIcon(
               onPressed: connected
-                  ? () => Navigator.of(context).push(
-                      MaterialPageRoute<void>(
-                        builder: (_) => ComputerScreenPage(session: session),
-                      ),
-                    )
+                  ? () {
+                      if (ScreenShare.sharing) {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          const SnackBar(
+                            content: Text('Stop sharing your screen first.'),
+                          ),
+                        );
+                        return;
+                      }
+                      Navigator.of(context).push(
+                        MaterialPageRoute<void>(
+                          builder: (_) => ComputerScreenPage(session: session),
+                        ),
+                      );
+                    }
                   : null,
               icon: const Icon(Icons.desktop_windows),
               label: const Text('Control computer'),
             ),
             gap,
+            ],
             Panel(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,

@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import '../client/app_link.dart';
 import '../client/connection_session.dart';
 import '../client/screen_share.dart';
+import 'computer_screen_page.dart';
 
 /// Starts and stops the screen sharing, on the phone.
 class ScreenButton extends StatefulWidget {
@@ -28,7 +29,7 @@ class _ScreenButtonState extends State<ScreenButton> {
 
   /// The computer asked: nothing is shared until the user allows it.
   Future<void> _asked() async {
-    if (!mounted || _asking || _share != null) return;
+    if (!mounted || _asking || _share != null || ComputerScreenPage.open) return;
     _asking = true;
     // Out of the app, only a notification can reach the user.
     if (WidgetsBinding.instance.lifecycleState != AppLifecycleState.resumed) {

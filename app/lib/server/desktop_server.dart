@@ -215,7 +215,17 @@ class DesktopServer {
     _screen.stop();
   }
 
+  /// Small messages (mouse, requests for pictures) must not wait.
+  static void _noDelay(Socket socket) {
+    try {
+      socket.setOption(SocketOption.tcpNoDelay, true);
+    } on SocketException {
+      // Already closed.
+    }
+  }
+
   void _handle(Socket socket) {
+    _noDelay(socket);
     final decoder = FrameDecoder();
     var greeted = false;
     var closing = false;
@@ -426,7 +436,8 @@ class DesktopServer {
             } else if (message is ThumbRequest &&
                 isControl &&
                 (message.path == 'screen' || message.path == 'screenkey')) {
-              final first = _clients.keys.first == socket;
+              // Not while the phone's screen is shown here.
+              final first = _clients.keys.first == socket && _video == null;
               (first
                       ? screen.shot(key: message.path == 'screenkey')
                       : Future.value(Uint8List(0)))

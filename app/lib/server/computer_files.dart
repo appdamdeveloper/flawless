@@ -10,12 +10,22 @@ class ComputerScreen {
   /// Off at every start; only the user of this computer turns it on.
   bool allowed = false;
 
+  DateTime? _shown;
+
+  /// True while a phone shows this screen.
+  bool get watched {
+    final shown = _shown;
+    return shown != null &&
+        DateTime.now().difference(shown) < const Duration(seconds: 3);
+  }
+
   Future<Uint8List?> Function(bool key)? capture;
   void Function(RemoteInput input)? control;
 
   /// Empty when it is not allowed or there is nothing to show.
   Future<Uint8List> shot({bool key = false}) async {
     if (!allowed) return Uint8List(0);
+    _shown = DateTime.now();
     try {
       return await capture?.call(key) ?? Uint8List(0);
     } catch (_) {

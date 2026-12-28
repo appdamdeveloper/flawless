@@ -23,12 +23,16 @@ class ScreenShare {
   /// [error] is empty after a normal end.
   final void Function(String error) onEnded;
 
+  /// True while this phone shows its screen.
+  static bool sharing = false;
+
   SecureSocket? _socket;
   VideoQueue? _queue;
   StreamSubscription<Object?>? _events;
   bool _stopped = false;
 
   Future<void> start() async {
+    sharing = true;
     try {
       final socket = await MobileConnection.secureSocket(
         session.lastIp,
@@ -112,6 +116,7 @@ class ScreenShare {
   void stop([String error = '']) {
     if (_stopped) return;
     _stopped = true;
+    sharing = false;
     if (Transfers.onChanged == _makeRoom) Transfers.onChanged = null;
     _queue?.close();
     _events?.cancel();

@@ -8,12 +8,16 @@ import 'package:material_ui/material_ui.dart';
 import '../client/connection_session.dart';
 import '../protocol/messages.dart';
 
-/// The computer's screen on the phone. A tap clicks, a long press is a right
-/// click, a drag up or down scrolls.
+/// The computer's screen, full screen, used like a touchpad: a swipe moves the
+/// cursor, a tap clicks (two taps are a double click), a long press is a right
+/// click, two fingers scroll.
 class ComputerScreenPage extends StatefulWidget {
   const ComputerScreenPage({super.key, required this.session});
 
   final ConnectionSession session;
+
+  /// The phone does not share its screen while this page is open.
+  static bool open = false;
 
   @override
   State<ComputerScreenPage> createState() => _ComputerScreenPageState();
@@ -24,12 +28,25 @@ class _ComputerScreenPageState extends State<ComputerScreenPage> {
   static const _video = MethodChannel('flawless/pcvideo');
   int? _texture;
   double _ratio = 16 / 9;
-  Offset _at = const Offset(.5, .5);
   double _dragged = 0;
+  bool _keys = false;
+  int _frames = 0;
+  int _fps = 0;
+  Timer? _counter;
 
   @override
   void initState() {
     super.initState();
+    ComputerScreenPage.open = true;
+    SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
+    SystemChrome.setPreferredOrientations([
+      DeviceOrientation.landscapeLeft,
+      DeviceOrientation.landscapeRight,
+    ]);
+    _counter = Timer.periodic(const Duration(seconds: 1), (_) {
+      setState(() => _fps = _frames);
+      _frames = 0;
+    });
     _watch();
   }
 
@@ -74,6 +91,7 @@ class _ComputerScreenPageState extends State<ComputerScreenPage> {
               })
               .catchError((Object _) => null);
           if (!mounted) return;
+          if (texture != null) _frames++;
           // The decoder lost a picture: start again from a key frame.
           if (texture == null) askKey = waitKey = true;
           if (texture != _texture || width / height != _ratio) {
@@ -89,19 +107,28 @@ class _ComputerScreenPageState extends State<ComputerScreenPage> {
     }
   }
 
-  void _send(String action, [Offset? at]) {
-    final point = at ?? _at;
+  void _send(String action, [Offset at = Offset.zero]) {
     widget.session.sendToComputer(
-      RemoteInput(action, points: [point.dx, point.dy]),
+      RemoteInput(action, points: [at.dx, at.dy]),
     );
   }
 
-  Offset _part(BuildContext context, Offset local) {
-    final size = context.size!;
-    return Offset(
-      (local.dx / size.width).clamp(0.0, 1.0),
-      (local.dy / size.height).clamp(0.0, 1.0),
-    );
+  /// One finger moves the cursor, two fingers scroll.
+  void _drag(ScaleUpdateDetails details) {
+    final delta = details.focalPointDelta;
+    if (details.pointerCount == 1) {
+      final size = MediaQuery.sizeOf(context);
+      _send(
+        'move',
+        Offset(delta.dx / size.width, delta.dy / size.height) * 1.5,
+      );
+      return;
+    }
+    _dragged += delta.dy;
+    if (_dragged.abs() < 30) return;
+    // The page follows the fingers.
+    _send(_dragged > 0 ? 'scrollup' : 'scrolldown');
+    _dragged = 0;
   }
 
   void _type() {
@@ -112,92 +139,106 @@ class _ComputerScreenPageState extends State<ComputerScreenPage> {
 
   @override
   void dispose() {
+    ComputerScreenPage.open = false;
+    _counter?.cancel();
+    SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
+    SystemChrome.setPreferredOrientations([]);
     _text.dispose();
     _video.invokeMethod<void>('close').catchError((Object _) {});
     super.dispose();
   }
 
+  Widget _keyboard() => ColoredBox(
+    color: Theme.of(context).colorScheme.surface,
+    child: Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 8),
+      child: Row(
+        children: [
+          Expanded(
+            child: TextField(
+              controller: _text,
+              autofocus: true,
+              onSubmitted: (_) => _type(),
+              decoration: InputDecoration(
+                hintText: 'Type here, then send',
+                suffixIcon: IconButton(
+                  onPressed: _type,
+                  icon: const Icon(Icons.send),
+                ),
+              ),
+            ),
+          ),
+          for (final (label, key) in const [
+            ('Enter', 'key:enter'),
+            ('⌫', 'key:backspace'),
+            ('Esc', 'key:escape'),
+            ('Win', 'key:windows'),
+          ])
+            TextButton(onPressed: () => _send(key), child: Text(label)),
+        ],
+      ),
+    ),
+  );
+
   @override
   Widget build(BuildContext context) {
     final texture = _texture;
     return Scaffold(
-      appBar: AppBar(title: const Text('Computer screen')),
-      body: SafeArea(
-        child: Column(
-          children: [
-            Expanded(
+      backgroundColor: Colors.black,
+      body: Stack(
+        children: [
+          Positioned.fill(
+            child: GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: () => _send('click'),
+              onLongPress: () => _send('right'),
+              onScaleUpdate: _drag,
               child: Center(
                 child: texture == null
                     ? const Padding(
                         padding: EdgeInsets.all(24),
                         child: Text(
                           'Waiting for the screen. On the computer, turn on '
-                          '"Let the phone see and control this computer".',
+                          '"Let the phone see and control this computer" and '
+                          'stop showing the phone screen there.',
                           textAlign: TextAlign.center,
+                          style: TextStyle(color: Colors.white),
                         ),
                       )
-                    : Builder(
-                        builder: (context) => GestureDetector(
-                          onTapUp: (d) {
-                            _at = _part(context, d.localPosition);
-                            _send('click');
-                          },
-                          onLongPressStart: (d) {
-                            _at = _part(context, d.localPosition);
-                            _send('right');
-                          },
-                          onVerticalDragStart: (d) =>
-                              _at = _part(context, d.localPosition),
-                          onVerticalDragUpdate: (d) {
-                            _dragged += d.delta.dy;
-                            if (_dragged.abs() < 30) return;
-                            // The page follows the finger.
-                            _send(_dragged > 0 ? 'scrollup' : 'scrolldown');
-                            _dragged = 0;
-                          },
-                          child: AspectRatio(
-                            aspectRatio: _ratio,
-                            child: Texture(textureId: texture),
-                          ),
-                        ),
+                    : AspectRatio(
+                        aspectRatio: _ratio,
+                        child: Texture(textureId: texture),
                       ),
               ),
             ),
-            Padding(
-              padding: const EdgeInsets.all(8),
-              child: Column(
-                children: [
-                  TextField(
-                    controller: _text,
-                    onSubmitted: (_) => _type(),
-                    decoration: InputDecoration(
-                      hintText: 'Type here, then send',
-                      suffixIcon: IconButton(
-                        onPressed: _type,
-                        icon: const Icon(Icons.send),
-                      ),
-                    ),
-                  ),
-                  Wrap(
-                    spacing: 8,
-                    children: [
-                      for (final (label, key) in const [
-                        ('Enter', 'key:enter'),
-                        ('⌫', 'key:backspace'),
-                        ('Esc', 'key:escape'),
-                        ('Windows', 'key:windows'),
-                      ])
-                        TextButton(
-                          onPressed: () => _send(key),
-                          child: Text(label),
-                        ),
-                    ],
-                  ),
-                ],
-              ),
+          ),
+          Positioned(
+            top: 4,
+            left: 4,
+            child: IconButton.filledTonal(
+              onPressed: () => Navigator.pop(context),
+              icon: const Icon(Icons.close),
             ),
-          ],
-        ),
+          ),
+          Positioned(
+            top: 4,
+            right: 4,
+            child: Row(
+              children: [
+                Text(
+                  '$_fps fps  ',
+                  style: const TextStyle(color: Colors.white70),
+                ),
+                IconButton.filledTonal(
+                  onPressed: () => setState(() => _keys = !_keys),
+                  icon: const Icon(Icons.keyboard),
+                ),
+              ],
+            ),
+          ),
+          if (_keys)
+            Positioned(left: 0, right: 0, bottom: 0, child: _keyboard()),
+        ],
       ),
     );
   }

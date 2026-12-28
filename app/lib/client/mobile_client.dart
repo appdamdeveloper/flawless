@@ -164,6 +164,7 @@ class MobileConnection {
       socket.destroy();
       throw const HandshakeException('wrong certificate');
     }
+    socket.setOption(SocketOption.tcpNoDelay, true);
     return socket;
   }
 
